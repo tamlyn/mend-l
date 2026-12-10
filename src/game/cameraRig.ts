@@ -17,7 +17,11 @@ const PLANET_DISTANCE = 3.6;
 /** how far the planet view leans back so the robot sits below centre */
 const PLANET_LEAN = 0.3;
 const YAW_SPEED = 1.8;
-const FOLLOW_RATE = 4;
+const FOLLOW_RATE = 1.5;
+/** how far the robot can wander from the centre of the frame before the camera follows, in metres */
+const SLACK_CLOSE = 0.8;
+const SLACK_WALK = 2.5;
+const CATCH_UP_RATE = 2;
 
 /**
  * A 3/4 view that follows the robot in its local frame, with a stepped zoom
@@ -32,6 +36,9 @@ export class CameraRig {
   private zoom = 1;
   /** player's yaw offset from behind the robot, in radians */
   private offset = 0;
+  /** unit vector from the planet's centre to the point the camera frames */
+  private readonly focusDir = new Vector3();
+  private chasing = false;
 
   constructor(
     private readonly robot: Robot,
@@ -39,11 +46,13 @@ export class CameraRig {
   ) {
     this.camera = new PerspectiveCamera(45, 1, 0.1, 2500);
     this.forward.copy(robot.heading);
+    this.focusDir.copy(robot.dir);
   }
 
   /** jump straight to the target framing, skipping the easing */
   snap(): void {
     this.forward.copy(this.robot.heading).applyAxisAngle(this.robot.dir, this.offset);
+    this.focusDir.copy(this.robot.dir);
     this.zoom = this.level;
   }
 
@@ -64,13 +73,16 @@ export class CameraRig {
     this.level = Math.min(2, Math.max(0, this.level + Math.sign(zoomSteps)));
     this.zoom += (this.level - this.zoom) * Math.min(1, dt * 4);
 
-    const up = this.robot.dir;
+    this.updateFocus(dt);
+    const up = this.focusDir;
     this.rotate(turn * YAW_SPEED * dt);
-    // swing round behind the robot, lagging a little so turns feel smooth
-    const target = _t.copy(this.robot.heading).applyAxisAngle(up, this.offset);
+    // only swing round behind the robot while it's driving, so turning on
+    // the spot doesn't spin the view
+    const target = _t.copy(this.robot.heading).applyAxisAngle(this.robot.dir, this.offset);
+    target.addScaledVector(up, -target.dot(up)).normalize();
     this.forward.addScaledVector(up, -this.forward.dot(up)).normalize();
     const angle = Math.atan2(_c.crossVectors(this.forward, target).dot(up), this.forward.dot(target));
-    this.forward.applyAxisAngle(up, angle * Math.min(1, dt * FOLLOW_RATE));
+    this.forward.applyAxisAngle(up, angle * Math.min(1, dt * FOLLOW_RATE * this.robot.moving));
 
     const surfaceCam = this.surfaceView(_a, _b);
     const pos = surfaceCam.pos;
@@ -80,7 +92,7 @@ export class CameraRig {
     if (this.zoom > 1) {
       const s = smoothstep(0, 1, this.zoom - 1);
       const planetPos = _p
-        .copy(up)
+        .copy(this.focusDir)
         .multiplyScalar(Math.cos(PLANET_LEAN))
         .addScaledVector(this.forward, -Math.sin(PLANET_LEAN))
         .multiplyScalar(this.planetRadius * PLANET_DISTANCE);
@@ -95,6 +107,26 @@ export class CameraRig {
     this.camera.updateMatrixWorld();
   }
 
+  /**
+   * The camera frames a focus point that trails the robot. The robot can
+   * roam a little way from it before the camera starts to chase, and once
+   * chasing it keeps going until the robot is centred again.
+   */
+  private updateFocus(dt: number): void {
+    const r = this.robot.position.length();
+    const near = Math.min(1, this.zoom);
+    const slack = (SLACK_CLOSE + (SLACK_WALK - SLACK_CLOSE) * near) / r;
+    const gap = this.focusDir.angleTo(this.robot.dir);
+    if (gap > slack) this.chasing = true;
+    if (this.chasing) {
+      const step = gap * Math.min(1, dt * CATCH_UP_RATE);
+      // never let the robot get more than twice the slack away
+      const moved = Math.max(step, gap - slack * 2);
+      this.focusDir.lerp(this.robot.dir, gap > 0 ? Math.min(1, moved / gap) : 1).normalize();
+      if (gap * r < 0.05) this.chasing = false;
+    }
+  }
+
   /** the camera's height above the ground, for fading the atmosphere */
   get altitude(): number {
     return this.camera.position.length() - this.planetRadius;
@@ -103,8 +135,8 @@ export class CameraRig {
   private surfaceView(pos: Vector3, look: Vector3): { pos: Vector3; look: Vector3 } {
     const t = Math.min(1, this.zoom);
     const f = lerpFraming(CLOSE, WALK, smoothstep(0, 1, t));
-    const up = this.robot.dir;
-    const base = this.robot.position;
+    const up = this.focusDir;
+    const base = _f.copy(up).multiplyScalar(this.robot.position.length());
     pos.copy(base).addScaledVector(up, f.height).addScaledVector(this.forward, -f.back);
     look.copy(base).addScaledVector(up, f.lookHeight);
     return { pos, look };
@@ -126,3 +158,4 @@ const _p = new Vector3();
 const _o = new Vector3();
 const _t = new Vector3();
 const _c = new Vector3();
+const _f = new Vector3();
