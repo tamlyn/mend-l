@@ -5,6 +5,16 @@ export interface HotbarEntry {
   colour: string;
 }
 
+export interface Marker {
+  /** pixel position, clamped to the screen edge when off screen */
+  x: number;
+  y: number;
+  /** points the arrow towards the target when it's off screen */
+  angle: number | null;
+  label: string;
+  colour: string;
+}
+
 export interface ScanInfo {
   name: string;
   status: string;
@@ -24,6 +34,7 @@ export class Hud {
   private readonly scan = el('div', 'scan');
   private readonly hint = el('div', 'hint');
   private readonly toasts = el('div', 'toasts');
+  private readonly markers = el('div', 'markers');
   private hotbarKey = '';
   private scanKey = '';
 
@@ -32,7 +43,7 @@ export class Hud {
     this.energy.lastElementChild?.append(this.energyFill);
     const bottom = el('div', 'bottom');
     bottom.append(this.hint, this.hotbar, this.energy);
-    root.append(bottom, this.scan, this.toasts);
+    root.append(this.markers, bottom, this.scan, this.toasts);
     this.scan.hidden = true;
   }
 
@@ -76,6 +87,26 @@ export class Hud {
         return row;
       }),
     );
+  }
+
+  setMarkers(markers: Marker[]): void {
+    while (this.markers.children.length < markers.length) {
+      const m = el('div', 'marker');
+      m.append(el('div', 'arrow'), el('div', 'label'));
+      this.markers.append(m);
+    }
+    [...this.markers.children].forEach((child, i) => {
+      const m = markers[i];
+      const node = child as HTMLElement;
+      node.hidden = !m;
+      if (!m) return;
+      node.style.transform = `translate(${m.x}px, ${m.y}px)`;
+      node.style.color = m.colour;
+      const arrow = node.firstElementChild as HTMLElement;
+      arrow.style.transform = m.angle === null ? 'rotate(45deg)' : `rotate(${m.angle}rad)`;
+      arrow.className = m.angle === null ? 'arrow here' : 'arrow';
+      (node.lastElementChild as HTMLElement).textContent = m.label;
+    });
   }
 
   setHint(text: string | null): void {

@@ -15,6 +15,12 @@ import { SeedLibrary } from './sim/library';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
+import { CometView } from './render/cometView';
+import { Comets } from './sim/comets';
+import { cometMarkers } from './game/waypoints';
+
+/** how close the robot must drive to pick up a landed comet, in metres */
+const COLLECT_RADIUS = 2.5;
 import { Planet } from './sim/planet';
 
 const params = new URLSearchParams(location.search);
@@ -61,7 +67,10 @@ async function boot(): Promise<void> {
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
   const gardener = new Gardener(planet, garden, library, robot, rig.camera, hud);
-  scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object);
+  const comets = new Comets(planet, new Rng(seed ^ 0xc0e7), params.has('comet') ? Number(params.get('comet')) : undefined);
+  const cometView = new CometView();
+  let lastComet = -1;
+  scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object);
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
 
@@ -101,6 +110,17 @@ async function boot(): Promise<void> {
     gardener.update(dt, input);
     garden.update(dt * speed);
     gardenView.sync(garden);
+    comets.update(dt * speed, robot.dir);
+    const newest = comets.comets.at(-1);
+    if (newest && newest.id > lastComet) {
+      lastComet = newest.id;
+      hud.toast('A comet is coming down!');
+      // the 3/4 view can't see the sky, so step back to watch it land
+      rig.glance(newest.flight / speed + 1.5);
+    }
+    for (const c of comets.collect(robot.position, COLLECT_RADIUS)) gardener.receive(c.payload);
+    cometView.sync(comets, dt * speed);
+    hud.setMarkers(cometMarkers(comets, rig.camera, robot.position, innerWidth, innerHeight));
     rig.update(dt, turn, input.wheelSteps);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);

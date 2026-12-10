@@ -3,6 +3,7 @@ import type { Input } from '../core/input';
 import { CursorRing, GrowBeam, plantCentre, plantScale } from '../render/gardenView';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
+import type { Payload } from '../sim/comets';
 import type { SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
 import type { Hud, ScanInfo } from '../ui/hud';
@@ -13,7 +14,7 @@ const REACH = 7;
 const MAX_ENERGY = 100;
 const BEAM_COST = 12;
 /** passive recharge, so you're never stuck waiting */
-const TRICKLE = 0.4;
+const TRICKLE = 0.15;
 /** how much faster a beamed plant lives */
 export const BEAM_BOOST = 8;
 
@@ -42,6 +43,21 @@ export class Gardener {
     private readonly hud: Hud,
   ) {
     hud.onSelect = (id) => (this.selected = id);
+  }
+
+  /** unpack a comet's cargo */
+  receive(payload: Payload): void {
+    if (payload.kind === 'energy') {
+      this.energy = Math.min(MAX_ENERGY, this.energy + payload.amount);
+      this.hud.toast(`+${payload.amount} energy`);
+      return;
+    }
+    const species =
+      this.library.species.find((s) => s.name === payload.name) ?? this.library.addSpecies(payload.name, payload.genome);
+    this.library.add({ species: species.id, genome: payload.genome }, payload.count);
+    this.hud.toast(
+      payload.discovery ? `New species: ${payload.name}! +${payload.count} seeds` : `+${payload.count} ${payload.name} seeds`,
+    );
   }
 
   update(dt: number, input: Input): void {

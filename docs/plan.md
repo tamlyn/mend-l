@@ -153,6 +153,7 @@ From playing milestone 3:
 - Plants are too small. Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
 - Plants spread a bit too fast by themselves, and the grow beam isn't fast enough.
 - Even dense planting looks barren. More species at different canopy layers (ground cover, shrubs, trees) should help.
+- Seeds shouldn't all ripen at once. Each seed head should ripen in its own time, and you should see seeds fall, blown or tumbled by the wind.
 - Growth is a uniform scale-up. Plants should sprout and grow like real plants: a shoot first, then leaves and branches, then flowers.
 
 ## Ideas for later

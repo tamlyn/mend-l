@@ -39,6 +39,8 @@ export class CameraRig {
   /** unit vector from the planet's centre to the point the camera frames */
   private readonly focusDir = new Vector3();
   private chasing = false;
+  private glanceTime = 0;
+  private glanceFrom = 1;
 
   constructor(
     private readonly robot: Robot,
@@ -58,6 +60,14 @@ export class CameraRig {
 
   setLevel(level: ZoomLevel): void {
     this.level = ZOOM_LEVELS.indexOf(level);
+    this.glanceTime = 0;
+  }
+
+  /** pull out to the planet view for a few seconds, then come back */
+  glance(seconds: number): void {
+    if (this.glanceTime <= 0) this.glanceFrom = this.level;
+    this.glanceTime = seconds;
+    this.level = ZOOM_LEVELS.indexOf('planet');
   }
 
   get levelName(): ZoomLevel {
@@ -70,6 +80,11 @@ export class CameraRig {
 
   /** @param turn yaw input from -1 to 1 */
   update(dt: number, turn: number, zoomSteps: number): void {
+    if (zoomSteps !== 0) this.glanceTime = 0;
+    if (this.glanceTime > 0) {
+      this.glanceTime -= dt;
+      if (this.glanceTime <= 0) this.level = this.glanceFrom;
+    }
     this.level = Math.min(2, Math.max(0, this.level + Math.sign(zoomSteps)));
     this.zoom += (this.level - this.zoom) * Math.min(1, dt * 4);
 
