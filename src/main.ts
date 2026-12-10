@@ -34,8 +34,9 @@ async function boot(): Promise<void> {
   scene.add(robot.object);
   const rig = new CameraRig(robot, planet.radius);
   const zoom = params.get('zoom');
-  if (zoom && (ZOOM_LEVELS as readonly string[]).includes(zoom)) rig.setLevel(zoom as ZoomLevel, true);
+  if (zoom && (ZOOM_LEVELS as readonly string[]).includes(zoom)) rig.setLevel(zoom as ZoomLevel);
   rig.rotate(Number(params.get('yaw') ?? 0));
+  rig.snap();
 
   const sky = new Sky(scene, planet.radius);
   const tod = params.get('tod');
@@ -53,8 +54,6 @@ async function boot(): Promise<void> {
   addEventListener('resize', resize);
   resize();
 
-  const want = new Vector3();
-  const right = new Vector3();
   const waiters: { frame: number; resolve: () => void }[] = [];
   hooks.settle = (frames) =>
     new Promise((resolve) => waiters.push({ frame: hooks.stats.frame + frames, resolve }));
@@ -73,14 +72,13 @@ async function boot(): Promise<void> {
     if (input.held('KeyE')) turn -= 1;
     rig.rotate(-input.drag * 0.005);
 
-    right.crossVectors(rig.forward, robot.dir);
-    want.set(0, 0, 0);
-    if (input.held('KeyW') || input.held('ArrowUp')) want.add(rig.forward);
-    if (input.held('KeyS') || input.held('ArrowDown')) want.sub(rig.forward);
-    if (input.held('KeyD') || input.held('ArrowRight')) want.add(right);
-    if (input.held('KeyA') || input.held('ArrowLeft')) want.sub(right);
-
-    robot.update(dt, want);
+    let throttle = 0;
+    let steer = 0;
+    if (input.held('KeyW') || input.held('ArrowUp')) throttle += 1;
+    if (input.held('KeyS') || input.held('ArrowDown')) throttle -= 1;
+    if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
+    if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
+    robot.update(dt, throttle, steer);
     rig.update(dt, turn, input.wheelSteps);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);

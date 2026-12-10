@@ -17,11 +17,12 @@ const PLANET_DISTANCE = 3.6;
 /** how far the planet view leans back so the robot sits below centre */
 const PLANET_LEAN = 0.3;
 const YAW_SPEED = 1.8;
+const FOLLOW_RATE = 4;
 
 /**
  * A 3/4 view that follows the robot in its local frame, with a stepped zoom
- * that pulls right out to the whole planet. The camera's yaw is kept as a
- * tangent direction and carried along as the robot moves.
+ * that pulls right out to the whole planet. The camera sits behind the
+ * robot, plus whatever yaw offset the player has added.
  */
 export class CameraRig {
   readonly camera: PerspectiveCamera;
@@ -29,6 +30,8 @@ export class CameraRig {
   readonly forward = new Vector3();
   level = 1;
   private zoom = 1;
+  /** player's yaw offset from behind the robot, in radians */
+  private offset = 0;
 
   constructor(
     private readonly robot: Robot,
@@ -38,9 +41,14 @@ export class CameraRig {
     this.forward.copy(robot.heading);
   }
 
-  setLevel(level: ZoomLevel, snap = false): void {
+  /** jump straight to the target framing, skipping the easing */
+  snap(): void {
+    this.forward.copy(this.robot.heading).applyAxisAngle(this.robot.dir, this.offset);
+    this.zoom = this.level;
+  }
+
+  setLevel(level: ZoomLevel): void {
     this.level = ZOOM_LEVELS.indexOf(level);
-    if (snap) this.zoom = this.level;
   }
 
   get levelName(): ZoomLevel {
@@ -48,7 +56,7 @@ export class CameraRig {
   }
 
   rotate(radians: number): void {
-    this.forward.applyAxisAngle(this.robot.dir, radians);
+    this.offset += radians;
   }
 
   /** @param turn yaw input from -1 to 1 */
@@ -57,8 +65,12 @@ export class CameraRig {
     this.zoom += (this.level - this.zoom) * Math.min(1, dt * 4);
 
     const up = this.robot.dir;
-    this.forward.addScaledVector(up, -this.forward.dot(up)).normalize();
     this.rotate(turn * YAW_SPEED * dt);
+    // swing round behind the robot, lagging a little so turns feel smooth
+    const target = _t.copy(this.robot.heading).applyAxisAngle(up, this.offset);
+    this.forward.addScaledVector(up, -this.forward.dot(up)).normalize();
+    const angle = Math.atan2(_c.crossVectors(this.forward, target).dot(up), this.forward.dot(target));
+    this.forward.applyAxisAngle(up, angle * Math.min(1, dt * FOLLOW_RATE));
 
     const surfaceCam = this.surfaceView(_a, _b);
     const pos = surfaceCam.pos;
@@ -112,3 +124,5 @@ const _b = new Vector3();
 const _u = new Vector3();
 const _p = new Vector3();
 const _o = new Vector3();
+const _t = new Vector3();
+const _c = new Vector3();

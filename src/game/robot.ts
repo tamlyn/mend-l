@@ -15,7 +15,8 @@ import { stepSpring, type Spring } from '../core/Spring';
 import { tangentOf, type Planet } from '../sim/planet';
 
 const SPEED = 4;
-const TURN_RATE = 5;
+const TURN_RATE = 2.4;
+const REVERSE_FACTOR = 0.5;
 const BODY_CLEARANCE = 0.55;
 
 /**
@@ -51,28 +52,23 @@ export class Robot {
     this.place(0);
   }
 
-  /** @param want desired direction of travel in the tangent plane, length 0–1 */
-  update(dt: number, want: Vector3): void {
+  /**
+   * @param throttle -1 (reverse) to 1 (forward)
+   * @param steer -1 (left) to 1 (right)
+   */
+  update(dt: number, throttle: number, steer: number): void {
     this.t += dt;
-    const strength = Math.min(1, want.length());
-    let speed = 0;
-    this.turnRate = 0;
-    if (strength > 0.01) {
-      const target = _v.copy(want).normalize();
-      const angle = Math.atan2(_c.crossVectors(this.heading, target).dot(this.dir), this.heading.dot(target));
-      const step = Math.sign(angle) * Math.min(Math.abs(angle), TURN_RATE * dt);
-      this.heading.applyAxisAngle(this.dir, step);
-      this.turnRate = step / dt;
-      // tracks turn on the spot before driving off in a new direction
-      speed = SPEED * strength * Math.max(0, Math.cos(angle));
-    }
+    const turn = -steer * TURN_RATE * dt;
+    this.heading.applyAxisAngle(this.dir, turn);
+    this.turnRate = turn / dt;
 
-    if (speed > 0) {
+    const speed = SPEED * throttle * (throttle < 0 ? REVERSE_FACTOR : 1);
+    if (speed !== 0) {
       this.dir.addScaledVector(this.heading, (speed * dt) / this.planet.surfaceRadius(this.dir)).normalize();
       this.collide();
-      this.heading.addScaledVector(this.dir, -this.heading.dot(this.dir)).normalize();
     }
-    this.moving += ((speed / SPEED) - this.moving) * Math.min(1, dt * 8);
+    this.heading.addScaledVector(this.dir, -this.heading.dot(this.dir)).normalize();
+    this.moving += (Math.abs(speed) / SPEED - this.moving) * Math.min(1, dt * 8);
     this.place(dt);
   }
 
