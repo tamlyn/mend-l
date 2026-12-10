@@ -1,5 +1,7 @@
 /**
- * Debug page: a grid of plants for judging the generators by eye.
+ * Debug page: a grid of plants for judging the generators by eye. With
+ * `?crosses=1`, each row is a compatible catalogue pair with a brood of
+ * their hybrids between them.
  */
 import { CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu';
@@ -9,7 +11,7 @@ import { Rng } from './core/Seed';
 import { Post } from './render/post';
 import { PlantRenderer } from './render/plants';
 import { CATALOGUE } from './sim/catalogue';
-import { BODY_PLANS, randomGenome } from './sim/genome';
+import { BODY_PLANS, compatible, crossover, mutate, randomGenome, type Genome } from './sim/genome';
 
 const SPACING = 7;
 const PER_ROW = 8;
@@ -58,10 +60,20 @@ async function boot(): Promise<void> {
     scene.add(garden);
     const plants = new PlantRenderer(garden);
     const rng = new Rng(seed);
-    const rows = [CATALOGUE.map((c) => c.genome)];
-    for (const plan of BODY_PLANS) {
-      const form = (BODY_PLANS.indexOf(plan) + 0.5) / BODY_PLANS.length;
-      rows.push(Array.from({ length: PER_ROW }, () => ({ ...randomGenome(rng), form })));
+    const rows: Genome[][] = [CATALOGUE.map((c) => c.genome)];
+    if (params.get('crosses') === '1') {
+      for (const { genome: a } of CATALOGUE) {
+        for (const { genome: b } of CATALOGUE) {
+          if (a === b || !compatible(a, b)) continue;
+          const brood = Array.from({ length: PER_ROW - 2 }, () => mutate(crossover(a, b, rng), rng, 0.02));
+          rows.push([a, ...brood, b]);
+        }
+      }
+    } else {
+      for (const plan of BODY_PLANS) {
+        const form = (BODY_PLANS.indexOf(plan) + 0.5) / BODY_PLANS.length;
+        rows.push(Array.from({ length: PER_ROW }, () => ({ ...randomGenome(rng), form })));
+      }
     }
     const m = new Matrix4();
     rows.forEach((row, r) => {

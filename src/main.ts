@@ -12,6 +12,7 @@ import { GardenView } from './render/gardenView';
 import { CATALOGUE } from './sim/catalogue';
 import { Garden } from './sim/garden';
 import { SeedLibrary } from './sim/library';
+import { Taxonomy } from './sim/species';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
@@ -59,14 +60,15 @@ async function boot(): Promise<void> {
   const post = new Post(renderer, scene, rig.camera);
   const input = new Input(renderer.domElement);
 
-  const garden = new Garden(planet, new Rng(seed ^ 0x9a4d));
-  const library = new SeedLibrary();
+  const taxonomy = new Taxonomy();
+  const garden = new Garden(planet, new Rng(seed ^ 0x9a4d), taxonomy);
+  const library = new SeedLibrary(taxonomy);
   const starter = CATALOGUE[0]!;
-  library.add({ species: library.addSpecies(starter.name, starter.genome).id, genome: starter.genome }, 5);
-  if (params.get('demo') === '1') plantDemo(garden, library, robot.dir, planet.radius, new Rng(seed + 7));
+  library.add({ species: taxonomy.register(starter.name, starter.genome).id, genome: starter.genome }, 5);
+  if (params.get('demo') === '1') plantDemo(garden, library, taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
-  const gardener = new Gardener(planet, garden, library, robot, rig.camera, hud);
+  const gardener = new Gardener(planet, garden, library, taxonomy, robot, rig.camera, hud);
   const comets = new Comets(planet, new Rng(seed ^ 0xc0e7), params.has('comet') ? Number(params.get('comet')) : undefined);
   const cometView = new CometView();
   let lastComet = -1;

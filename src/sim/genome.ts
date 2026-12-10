@@ -66,6 +66,53 @@ export function mutate(g: Genome, rng: Rng, amount = 0.03): Genome {
   return out;
 }
 
+/** body plan dominates how different two plants look */
+const DISTANCE_WEIGHTS: Partial<Record<Trait, number>> = { form: 6 };
+const TOTAL_WEIGHT = TRAITS.reduce((sum, t) => sum + (DISTANCE_WEIGHTS[t] ?? 1), 0);
+
+/** How different two genomes are: a weighted RMS of trait differences, from 0 to about 1. */
+export function distance(a: Genome, b: Genome): number {
+  let sum = 0;
+  for (const t of TRAITS) {
+    let d = Math.abs(a[t] - b[t]);
+    // half way round the colour wheel is as different as hues get
+    if (isHue(t)) d = Math.min(d, 1 - d) * 2;
+    sum += (DISTANCE_WEIGHTS[t] ?? 1) * d * d;
+  }
+  return Math.sqrt(sum / TOTAL_WEIGHT);
+}
+
+/** plants further apart than this won't cross */
+export const COMPATIBLE = 0.3;
+
+export function compatible(a: Genome, b: Genome): boolean {
+  return distance(a, b) < COMPATIBLE;
+}
+
+/** `t` of the way from a to b, trait by trait, taking the short way round for hues */
+export function blend(a: Genome, b: Genome, t: number | (() => number)): Genome {
+  const out = {} as Record<Trait, number>;
+  for (const trait of TRAITS) {
+    const k = typeof t === 'number' ? t : t();
+    let d = b[trait] - a[trait];
+    if (isHue(trait)) d -= Math.round(d);
+    const v = a[trait] + d * k;
+    out[trait] = isHue(trait) ? v - Math.floor(v) : v;
+  }
+  return out;
+}
+
+/**
+ * A hybrid of seed parent `a` and pollen parent `b`. Traits land somewhere
+ * between the parents, which keeps siblings alike, so a cross makes one
+ * recognisable new species rather than a scatter of them. The body plan
+ * comes from the seed parent: blending it would land between two plans
+ * and split siblings across them.
+ */
+export function crossover(a: Genome, b: Genome, rng: Rng): Genome {
+  return { ...blend(a, b, () => rng.range(0.2, 0.8)), form: a.form };
+}
+
 function isHue(t: Trait): boolean {
   return t === 'foliageHue' || t === 'accentHue' || t === 'flowerHue';
 }

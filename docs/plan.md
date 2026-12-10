@@ -59,7 +59,7 @@ Every action works on what's under the cursor, within reach of the robot.
 
 - **Plant**: pick a seed from the hotbar and click the ground.
 - **Harvest**: click a plant that has gone to seed to collect its seeds into the library.
-- **Dust pollen**: click a flowering plant to pick up its pollen, then click a compatible flowering plant to fertilise it. Its next seeds are hybrids. This is the only way to cross plants until pollinators arrive.
+- **Dust pollen**: click a flowering plant to pick up its pollen, then click a compatible flowering plant to fertilise it. Its next seeds are hybrids. This is the only way to cross plants until pollinators arrive. Pollen stays in the robot's canister, glowing the flower's colour, until used. Clicking a flower the pollen can't cross with takes that flower's pollen instead, so every click does something.
 - **Grow**: hold the right mouse button to beam at a plant and speed up its growth. Uses energy.
 - **Scan**: hover over a plant to see its species, growth stage and key traits.
 
@@ -81,9 +81,11 @@ The body plan picks a generator, and the remaining traits are its parameters. St
 ### Inheritance
 
 - **Self-seeding** produces near-clones with a small mutation.
-- **Pollination** (by hand or by insects) produces hybrids: each trait comes from one parent or a blend of both, plus mutation.
-- Two plants are **compatible** if their genomes are closer than a threshold. Very different plants won't cross. Bridging species through intermediate hybrids becomes a puzzle.
-- **Species** are found by clustering genomes with a simple leader algorithm. Each cluster gets a generated name and an icon colour. Diversity is measured over these clusters.
+- **Self-seeding** is pulled a little back towards the species' leader each generation (stabilising selection), so unattended lineages don't drift into new species.
+- **Pollination** (by hand or by insects) produces hybrids. Each trait lands somewhere between the parents, plus mutation, so siblings are alike and a cross makes one recognisable new species. The body plan comes from the seed parent: you choose the shape by choosing which plant to dust.
+- **Distance** is a weighted RMS of trait differences, with body plan weighted heavily and hues measured round the colour wheel.
+- Two plants are **compatible** if their genomes are closer than a threshold. Very different plants won't cross. Bridging species through intermediate hybrids becomes a puzzle. The first comet species crosses with the starter.
+- **Species** are found by clustering genomes with a simple leader algorithm. Each cluster gets a generated descriptive name (such as "Cobalt tree" or "Glow amber spike") and an icon colour. Diversity is measured over these clusters.
 
 ### Life cycle
 
@@ -155,6 +157,11 @@ From playing milestone 3:
 - Even dense planting looks barren. More species at different canopy layers (ground cover, shrubs, trees) should help.
 - Seeds shouldn't all ripen at once. Each seed head should ripen in its own time, and you should see seeds fall, blown or tumbled by the wind.
 - Growth is a uniform scale-up. Plants should sprout and grow like real plants: a shoot first, then leaves and branches, then flowers.
+
+Found while building milestone 5:
+
+- Tall plants behind the robot can swallow the close camera. Bigger plants will make this worse, so plants between the camera and the robot should fade or the camera should rise over them.
+- The flowering window is short for hand pollination (now 40 s). If carrying pollen between flowers feels fiddly, lengthen it or let pollen be applied to a plant that's about to flower.
 
 ## Ideas for later
 

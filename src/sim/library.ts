@@ -1,11 +1,5 @@
 import type { Genome } from './genome';
-
-export interface Species {
-  id: number;
-  name: string;
-  /** a typical member, for colouring the hotbar */
-  genome: Genome;
-}
+import type { Species, Taxonomy } from './species';
 
 export interface Seed {
   species: number;
@@ -17,14 +11,9 @@ export interface Seed {
  * plant is exactly what you collected.
  */
 export class SeedLibrary {
-  readonly species: Species[] = [];
   private readonly seeds = new Map<number, Genome[]>();
 
-  addSpecies(name: string, genome: Genome): Species {
-    const s = { id: this.species.length, name, genome };
-    this.species.push(s);
-    return s;
-  }
+  constructor(private readonly taxonomy: Taxonomy) {}
 
   add(seed: Seed, count = 1): void {
     const list = this.seeds.get(seed.species) ?? [];
@@ -38,7 +27,7 @@ export class SeedLibrary {
 
   /** species with at least one seed, in discovery order */
   get stocked(): Species[] {
-    return this.species.filter((s) => this.count(s.id) > 0);
+    return this.taxonomy.species.filter((s) => this.count(s.id) > 0);
   }
 
   /** the genome of the seed `take` would return next */

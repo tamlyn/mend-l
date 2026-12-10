@@ -1,0 +1,98 @@
+import { CATALOGUE } from './catalogue';
+import { bodyPlan, distance, type BodyPlan, type Genome } from './genome';
+
+export interface Species {
+  id: number;
+  name: string;
+  /** the first member found, which every later member is measured against */
+  genome: Genome;
+}
+
+/** genomes within this distance of a species' leader belong to it */
+export const SPECIES_RADIUS = 0.1;
+
+/**
+ * Sorts genomes into species with a leader algorithm: a genome joins the
+ * nearest species whose leader is close enough, or else founds a new one.
+ * Leaders never move, so a species can't drift into its neighbours.
+ */
+export class Taxonomy {
+  readonly species: Species[] = [];
+
+  /** a named species, such as one from the catalogue; returns it if it exists */
+  register(name: string, genome: Genome): Species {
+    return this.species.find((s) => s.name === name) ?? this.found(name, genome);
+  }
+
+  classify(genome: Genome): Species {
+    let best: Species | null = null;
+    let bestDist = SPECIES_RADIUS;
+    for (const s of this.species) {
+      const d = distance(genome, s.genome);
+      if (d < bestDist) {
+        best = s;
+        bestDist = d;
+      }
+    }
+    return best ?? this.found(nameFor(genome, this.taken()), genome);
+  }
+
+  private found(name: string, genome: Genome): Species {
+    const s = { id: this.species.length, name, genome };
+    this.species.push(s);
+    return s;
+  }
+
+  private taken(): Set<string> {
+    // catalogue names stay reserved for when their comets arrive
+    return new Set([...this.species.map((s) => s.name), ...CATALOGUE.map((c) => c.name)]);
+  }
+}
+
+const HUES = ['coral', 'amber', 'saffron', 'lime', 'jade', 'mint', 'teal', 'sky', 'cobalt', 'violet', 'orchid', 'rose'];
+const NOUNS: Record<BodyPlan, [short: string, tall: string]> = {
+  blob: ['tuft', 'tree'],
+  spire: ['spike', 'spire'],
+  fan: ['fan', 'reed'],
+  bulb: ['pod', 'gourd'],
+};
+
+/**
+ * A descriptive name, such as "Amber spike" or "Glow rose tree", so the
+ * name hints at what the plant looks like.
+ */
+export function nameFor(g: Genome, taken: Set<string>): string {
+  const noun = NOUNS[bodyPlan(g)][g.height < 0.5 ? 0 : 1];
+  const colour = hueWord(g.foliageHue);
+  const flower = `${hueWord(g.flowerHue)}-flowered`;
+  const traits = [
+    g.glow > 0.7 && 'glow',
+    g.height > 0.8 && 'giant',
+    g.height < 0.15 && 'dwarf',
+    g.nectar > 0.75 && 'honey',
+    g.spread > 0.8 && 'drift',
+  ].filter((w): w is string => !!w);
+
+  const candidates = [
+    [colour],
+    ...traits.map((t) => [t]),
+    [flower],
+    ...traits.map((t) => [t, colour]),
+    [flower, colour],
+    ...traits.map((t) => [t, flower]),
+  ];
+  for (const c of candidates) {
+    const name = capitalise([...c, noun].join(' '));
+    if (!taken.has(name)) return name;
+  }
+  const base = capitalise(`${colour} ${noun}`);
+  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
+function hueWord(h: number): string {
+  return HUES[Math.round(h * HUES.length) % HUES.length] as string;
+}
+
+function capitalise(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

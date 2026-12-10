@@ -43,6 +43,18 @@
         min-height: 18px;
         font-size: 14px;
       }
+      #hud .pollen {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 10px;
+        background: #2a1f44cc;
+        font-size: 12px;
+      }
+      #hud .pollen[hidden] {
+        display: none;
+      }
       #hud .hotbar {
         display: flex;
         gap: 6px;
@@ -209,7 +221,7 @@
     <div id="app"></div>
     <div id="hud"></div>
     <div id="help">
-      W/S drive · A/D steer · click to plant or harvest · hold right mouse to grow · 1–9 pick seeds · Q/E or
+      W/S drive · A/D steer · click to plant, harvest or pollinate · hold right mouse to grow · 1–9 pick seeds · Q/E or
       middle-drag look around · scroll to zoom · Tab planet view
     </div>
     <script type="module" src="/src/main.ts"></script>

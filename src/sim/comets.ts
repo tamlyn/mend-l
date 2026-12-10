@@ -91,7 +91,7 @@ export class Comets {
     const discovery = this.released < CATALOGUE.length;
     const species = CATALOGUE[discovery ? this.released++ : this.rng.int(CATALOGUE.length)]!;
     // repeat visits bring fresh variation, not more of the same
-    const genome = discovery ? species.genome : mutate(species.genome, this.rng, 0.08);
+    const genome = discovery ? species.genome : mutate(species.genome, this.rng, 0.05);
     return { kind: 'seeds', name: species.name, genome, count: 3 + this.rng.int(3), discovery };
   }
 

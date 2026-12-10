@@ -9,6 +9,7 @@ import {
   SphereGeometry,
   Vector3,
   type BufferGeometry,
+  type ColorRepresentation,
 } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { stepSpring, type Spring } from '../core/Spring';
@@ -18,6 +19,8 @@ const SPEED = 4;
 const TURN_RATE = 2.4;
 const REVERSE_FACTOR = 0.5;
 const BODY_CLEARANCE = 0.55;
+const GLASS = new Color('#6ee8e0');
+const GLASS_GLOW = new Color('#3cc8c0');
 
 /**
  * The player's robot: a little tracked gardener. Moves along the sphere by
@@ -42,6 +45,7 @@ export class Robot {
   private readonly antennaSway: Spring = { x: 0, v: 0 };
   private readonly tilt: Spring = { x: 0, v: 0 };
   private turnRate = 0;
+  private glass!: MeshStandardNodeMaterial;
   private t = 0;
 
   constructor(
@@ -119,6 +123,13 @@ export class Robot {
     this.antenna.rotation.x = -tilt * 3;
   }
 
+  /** fills the canister with pollen of this colour, or empties it */
+  setCanister(colour: Color | null): void {
+    this.glass.color.copy(colour ?? GLASS);
+    this.glass.emissive.copy(colour ?? GLASS_GLOW);
+    this.glass.emissiveIntensity = colour ? 1.2 : 0.6;
+  }
+
   /** world position of the head, where the grow beam comes from */
   headPosition(out: Vector3): Vector3 {
     this.head.updateWorldMatrix(true, false);
@@ -129,7 +140,8 @@ export class Robot {
     const paint = mat('#e0a23c', 0.55);
     const trim = mat('#5a4a5e', 0.8);
     const dark = mat('#2c2632', 0.9);
-    const glass = mat('#6ee8e0', 0.2, '#3cc8c0', 0.6);
+    const glass = mat(GLASS, 0.2, GLASS_GLOW, 0.6);
+    this.glass = glass;
     const visor = mat('#0d1a20', 0.15);
     const eye = mat('#9ffcff', 0.3, '#7ff8ff', 3);
     const tip = mat('#ff7ab8', 0.4, '#ff5aa8', 3);
@@ -188,7 +200,7 @@ function follow(s: Follower, target: number, k: number, c: number, dt: number): 
   return target + s.x;
 }
 
-function mat(colour: string, roughness: number, emissive?: string, emissiveIntensity = 0): MeshStandardNodeMaterial {
+function mat(colour: ColorRepresentation, roughness: number, emissive?: ColorRepresentation, emissiveIntensity = 0): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ color: new Color(colour), roughness, flatShading: true });
   if (emissive) {
     m.emissive = new Color(emissive);

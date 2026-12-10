@@ -1,11 +1,13 @@
 import { Color, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import type { Input } from '../core/input';
 import { CursorRing, GrowBeam, plantCentre, plantScale } from '../render/gardenView';
+import { plantColours } from '../render/plants';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
 import type { Payload } from '../sim/comets';
 import type { SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
+import type { Taxonomy } from '../sim/species';
 import type { Hud, ScanInfo } from '../ui/hud';
 import type { Robot } from './robot';
 
@@ -21,11 +23,19 @@ export const BEAM_BOOST = 8;
 const VALID = new Color('#8ff0c8');
 const INVALID = new Color('#ff8a8a');
 const HARVEST = new Color('#f6d27a');
+const POLLEN = new Color('#ffb8e8');
 const NEUTRAL = new Color('#ffffff');
+
+interface Pollen {
+  genome: Genome;
+  species: number;
+  from: Plant;
+}
 
 /**
  * Turns pointing and clicking into gardening: planting the selected seed,
- * harvesting plants gone to seed and beaming energy into plants.
+ * harvesting plants gone to seed, carrying pollen between flowers and
+ * beaming energy into plants.
  */
 export class Gardener {
   energy = 60;
@@ -33,16 +43,21 @@ export class Gardener {
   readonly cursor = new CursorRing();
   readonly beam = new GrowBeam();
   private readonly raycaster = new Raycaster();
+  private pollen: Pollen | null = null;
+  /** species already announced */
+  private known: number;
 
   constructor(
     private readonly planet: Planet,
     private readonly garden: Garden,
     private readonly library: SeedLibrary,
+    private readonly taxonomy: Taxonomy,
     private readonly robot: Robot,
     private readonly camera: Camera,
     private readonly hud: Hud,
   ) {
     hud.onSelect = (id) => (this.selected = id);
+    this.known = taxonomy.species.length;
   }
 
   /** unpack a comet's cargo */
@@ -52,16 +67,18 @@ export class Gardener {
       this.hud.toast(`+${payload.amount} energy`);
       return;
     }
-    const species =
-      this.library.species.find((s) => s.name === payload.name) ?? this.library.addSpecies(payload.name, payload.genome);
+    const species = payload.discovery
+      ? this.taxonomy.register(payload.name, payload.genome)
+      : this.taxonomy.classify(payload.genome);
     this.library.add({ species: species.id, genome: payload.genome }, payload.count);
-    this.hud.toast(
-      payload.discovery ? `New species: ${payload.name}! +${payload.count} seeds` : `+${payload.count} ${payload.name} seeds`,
-    );
+    this.hud.toast(`+${payload.count} ${species.name} seeds`);
   }
 
   update(dt: number, input: Input): void {
     this.energy = Math.min(MAX_ENERGY, this.energy + TRICKLE * dt);
+    for (; this.known < this.taxonomy.species.length; this.known++) {
+      this.hud.toast(`New species: ${this.taxonomy.species[this.known]?.name}!`);
+    }
     this.updateHotbar(input);
 
     const target = input.pointer ? this.pick(input.pointer) : null;
@@ -77,6 +94,8 @@ export class Gardener {
     }
 
     this.hud.setHint(hint);
+    this.hud.setPollen(this.pollen && { name: this.nameOf(this.pollen.species), colour: petal(this.pollen.genome) });
+    this.robot.setCanister(this.pollen && plantColours(this.pollen.genome).petal);
     this.hud.setEnergy(this.energy / MAX_ENERGY);
     this.hud.setScan(target?.plant ? this.scanOf(target.plant) : null);
   }
@@ -84,18 +103,17 @@ export class Gardener {
   private aimAtPlant(p: Plant, input: Input, dt: number): string | null {
     const reachable = p.position.distanceTo(this.robot.position) < REACH;
     const harvestable = p.phase === 'seeding' && p.seeds > 0;
+    const flowering = p.phase === 'flowering';
     const radius = Math.max(0.5, p.footprint * plantScale(p.growth));
-    this.cursor.show(p.position, p.dir, radius, harvestable ? HARVEST : NEUTRAL, reachable ? 0.9 : 0.35);
+    const colour = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
+    this.cursor.show(p.position, p.dir, radius, colour, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
 
     if (harvestable && input.pressed('Mouse0')) {
-      const seeds = this.garden.harvest(p);
-      for (const s of seeds) this.library.add(s);
-      const name = this.library.species[p.species]?.name ?? 'seed';
-      this.hud.toast(`+${seeds.length} ${name} seed${seeds.length === 1 ? '' : 's'}`);
-      this.selected ??= p.species;
+      this.harvest(p);
       return null;
     }
+    const pollenHint = flowering ? this.dust(p, input) : null;
 
     if (input.held('Mouse2') && this.energy > 0) {
       this.energy = Math.max(0, this.energy - BEAM_COST * dt);
@@ -103,7 +121,51 @@ export class Gardener {
       this.beam.show(this.robot.headPosition(_a), plantCentre(p, _b), dt);
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
+    if (pollenHint) return pollenHint;
     return this.energy > 0 ? 'Hold right mouse to grow' : 'Out of energy';
+  }
+
+  private harvest(p: Plant): void {
+    const counts = new Map<number, number>();
+    const seeds = this.garden.harvest(p);
+    for (const s of seeds) {
+      this.library.add(s);
+      counts.set(s.species, (counts.get(s.species) ?? 0) + 1);
+    }
+    const parts = [...counts].map(([id, n]) => `${n} ${this.nameOf(id)}`);
+    this.hud.toast(`+${parts.join(', +')} seed${seeds.length === 1 ? '' : 's'}`);
+    this.selected ??= seeds[0]?.species ?? null;
+  }
+
+  /**
+   * Clicking a flower either collects its pollen or, if carrying pollen
+   * that can cross with it, fertilises it. Any click does something.
+   */
+  private dust(p: Plant, input: Input): string {
+    const click = input.pressed('Mouse0');
+    const carried = this.pollen;
+    if (carried && carried.from !== p) {
+      const problem = this.garden.unpollinatable(p, carried.genome);
+      if (!problem) {
+        if (!click) return `Click to dust with ${this.nameOf(carried.species)} pollen`;
+        this.garden.pollinate(p, carried.genome);
+        this.pollen = null;
+        this.hud.toast(carried.species === p.species ? 'Pollinated' : 'Cross-pollinated! Its seeds will be hybrids');
+        return '';
+      }
+      if (!click) return `${problem} · click to take its pollen instead`;
+    } else if (!click) {
+      if (carried) return 'Carrying pollen from this flower';
+      return p.pollen ? 'Pollinated · click to collect pollen' : 'Click to collect pollen';
+    }
+    if (carried?.from === p) return 'Carrying pollen from this flower';
+    this.pollen = { genome: p.genome, species: p.species, from: p };
+    this.hud.toast(`Collected ${this.nameOf(p.species)} pollen`);
+    return '';
+  }
+
+  private nameOf(species: number): string {
+    return this.taxonomy.species[species]?.name ?? 'Unknown';
   }
 
   private aimAtGround(point: Vector3, input: Input): string | null {
@@ -119,7 +181,7 @@ export class Gardener {
     this.cursor.show(point, normal, footprintOf(seed), problem ? INVALID : VALID, problem ? 0.45 : 0.9);
     if (problem) return problem;
 
-    const name = this.library.species[this.selected as number]?.name ?? '';
+    const name = this.nameOf(this.selected as number);
     if (input.pressed('Mouse0')) {
       const taken = this.library.take(this.selected as number);
       if (taken) this.garden.plant(taken, dir);
@@ -172,11 +234,14 @@ export class Gardener {
     const status = {
       growing: `Growing · ${Math.floor(p.growth * 100)}%`,
       resting: 'Mature',
-      flowering: 'Flowering',
-      seeding: p.seeds > 0 ? `Gone to seed · ${p.seeds} seed${p.seeds === 1 ? '' : 's'}` : 'Mature',
+      flowering: p.pollen ? `Flowering · pollinated` : 'Flowering',
+      seeding:
+        p.seeds > 0
+          ? `Gone to seed · ${p.seeds} ${p.pollen ? 'hybrid ' : ''}seed${p.seeds === 1 ? '' : 's'}`
+          : 'Mature',
     }[p.phase];
     return {
-      name: this.library.species[p.species]?.name ?? 'Unknown',
+      name: this.nameOf(p.species),
       status,
       traits: [
         ['Height', g.height, `${heightFromTrait(g.height).toFixed(1)} m`],
@@ -188,6 +253,10 @@ export class Gardener {
       ],
     };
   }
+}
+
+function petal(g: Genome): string {
+  return `hsl(${Math.round(g.flowerHue * 360)} 70% 62%)`;
 }
 
 function swatch(g: Genome): string {

@@ -35,6 +35,7 @@ export class Hud {
   private readonly hint = el('div', 'hint');
   private readonly toasts = el('div', 'toasts');
   private readonly markers = el('div', 'markers');
+  private readonly pollen = el('div', 'pollen');
   private hotbarKey = '';
   private scanKey = '';
 
@@ -42,7 +43,8 @@ export class Hud {
     this.energy.append(el('span', 'label', 'Energy'), el('div', 'track'));
     this.energy.lastElementChild?.append(this.energyFill);
     const bottom = el('div', 'bottom');
-    bottom.append(this.hint, this.hotbar, this.energy);
+    bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
+    this.pollen.hidden = true;
     root.append(this.markers, bottom, this.scan, this.toasts);
     this.scan.hidden = true;
   }
@@ -107,6 +109,15 @@ export class Hud {
       arrow.className = m.angle === null ? 'arrow here' : 'arrow';
       (node.lastElementChild as HTMLElement).textContent = m.label;
     });
+  }
+
+  setPollen(pollen: { name: string; colour: string } | null): void {
+    const text = pollen ? `Carrying ${pollen.name} pollen` : '';
+    this.pollen.hidden = !pollen;
+    if (!pollen || this.pollen.textContent === text) return;
+    const swatch = el('span', 'swatch');
+    swatch.style.background = pollen.colour;
+    this.pollen.replaceChildren(swatch, text);
   }
 
   setHint(text: string | null): void {

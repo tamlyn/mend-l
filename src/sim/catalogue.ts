@@ -9,7 +9,8 @@ const form = { blob: 0.125, spire: 0.375, fan: 0.625, bulb: 0.875 };
 
 /**
  * Hand-picked species: the first is what you start with, and the rest
- * arrive by comet, roughly in this order.
+ * arrive by comet, roughly in this order. The first to arrive can cross
+ * with the starter.
  */
 export const CATALOGUE: CatalogueSpecies[] = [
   {
@@ -21,19 +22,19 @@ export const CATALOGUE: CatalogueSpecies[] = [
     }),
   },
   {
-    name: 'Coral fan',
-    genome: genome({
-      form: form.fan, height: 0.3, girth: 0.3, branching: 0.6, canopy: 0.5,
-      foliageHue: 0.02, accentHue: 0.5, flowerHue: 0.14, flowerSize: 0.6,
-      nectar: 0.7, growthRate: 0.6, spread: 0.5, seedCount: 0.6, glow: 0.3,
-    }),
-  },
-  {
     name: 'Violet spire',
     genome: genome({
       form: form.spire, height: 0.7, girth: 0.3, branching: 0.6, canopy: 0.5,
       foliageHue: 0.74, accentHue: 0.88, flowerHue: 0.92, flowerSize: 0.3,
       nectar: 0.5, growthRate: 0.4, spread: 0.3, seedCount: 0.4, glow: 0.4,
+    }),
+  },
+  {
+    name: 'Coral fan',
+    genome: genome({
+      form: form.fan, height: 0.3, girth: 0.3, branching: 0.6, canopy: 0.5,
+      foliageHue: 0.02, accentHue: 0.5, flowerHue: 0.14, flowerSize: 0.6,
+      nectar: 0.7, growthRate: 0.6, spread: 0.5, seedCount: 0.6, glow: 0.3,
     }),
   },
   {

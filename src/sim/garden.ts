@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
 import type { Rng } from '../core/Seed';
-import { heightFromTrait, mutate, type Genome } from './genome';
+import { blend, compatible, crossover, heightFromTrait, mutate, type Genome } from './genome';
 import type { Seed } from './library';
 import { tangentOf, type Planet } from './planet';
+import type { Taxonomy } from './species';
 
 export type Phase = 'growing' | 'resting' | 'flowering' | 'seeding';
 
@@ -30,6 +31,8 @@ export interface Plant {
   boost: number;
   /** seconds until the next seed drops, while seeding */
   dropTimer: number;
+  /** the other parent of this cycle's seeds, if it's been pollinated */
+  pollen: Genome | null;
 }
 
 export const MAX_PLANTS = 4000;
@@ -39,11 +42,18 @@ const GERMINATION = 0.5;
 /** a dropped seed fails with this many of its own species within KIN_RADIUS */
 const MAX_KIN = 4;
 const KIN_RADIUS = 4;
+const MUTATION = 0.02;
+/**
+ * How far each self-sown generation is pulled back towards its species'
+ * leader. Without it, mutations random-walk lineages into new species
+ * with no help from the player.
+ */
+const STABILISING = 0.25;
 
 /** How long each part of the life cycle lasts, in seconds at normal speed. */
 export function timings(g: Genome): { mature: number; rest: number; flower: number; seed: number } {
   const slow = 1 - g.growthRate;
-  return { mature: 45 + slow * 135, rest: 15 + slow * 30, flower: 25, seed: 30 };
+  return { mature: 45 + slow * 135, rest: 15 + slow * 30, flower: 40, seed: 30 };
 }
 
 export function spreadRadius(g: Genome): number {
@@ -67,6 +77,7 @@ export class Garden {
   constructor(
     private readonly planet: Planet,
     private readonly rng: Rng,
+    private readonly taxonomy: Taxonomy,
   ) {}
 
   /** why a seed can't go here, or null if it can */
@@ -103,6 +114,7 @@ export class Garden {
       crowding: 0,
       boost: 1,
       dropTimer: 0,
+      pollen: null,
     };
     for (const other of this.near(p.position, CELL - 0.1)) {
       if (other.position.distanceTo(p.position) < (other.footprint + footprint) * 1.6) {
@@ -125,6 +137,20 @@ export class Garden {
     p.seeds = 0;
     this.enter(p, 'resting');
     return seeds;
+  }
+
+  /** why `pollen` can't fertilise this plant, or null if it can */
+  unpollinatable(p: Plant, pollen: Genome): string | null {
+    if (p.phase !== 'flowering') return 'Not in flower';
+    if (!compatible(p.genome, pollen)) return 'Too different to cross';
+    return null;
+  }
+
+  /** this cycle's seeds will be crosses with `pollen` */
+  pollinate(p: Plant, pollen: Genome): boolean {
+    if (this.unpollinatable(p, pollen)) return false;
+    p.pollen = pollen;
+    return true;
   }
 
   update(dt: number): void {
@@ -180,6 +206,7 @@ export class Garden {
   private enter(p: Plant, phase: Phase): void {
     p.phase = phase;
     p.phaseTime = 0;
+    if (phase === 'resting') p.pollen = null;
   }
 
   private dropInterval(p: Plant): number {
@@ -207,9 +234,16 @@ export class Garden {
     this.plant(seed, _d);
   }
 
-  /** without a pollinator, seeds are near-copies of their parent */
+  /** a hybrid if the plant was pollinated, otherwise a near-copy of its parent */
   private offspring(p: Plant): Seed {
-    return { species: p.species, genome: mutate(p.genome, this.rng) };
+    let genome: Genome;
+    if (p.pollen) {
+      genome = mutate(crossover(p.genome, p.pollen, this.rng), this.rng, MUTATION);
+    } else {
+      const leader = this.taxonomy.species[p.species]?.genome ?? p.genome;
+      genome = mutate(blend(p.genome, leader, STABILISING), this.rng, MUTATION);
+    }
+    return { species: this.taxonomy.classify(genome).id, genome };
   }
 }
 
