@@ -1,0 +1,159 @@
+# Space Garden — plan
+
+A gardening game on a tiny planet. You're a small robot sent to a barren world with a handful of seeds. Plant them, tend them, breed new varieties and coax the planet back to life until animals arrive and the place can look after itself. Then take your seed library to the next planet.
+
+This plan covers the first version: one planet, playable start to finish. Later ideas are collected at the end.
+
+## Pillars
+
+- **You're the accelerant, not the engine.** The ecosystem runs on its own, but slowly, and it stalls without you. Plants only spread a short distance, so they can't cross barren gaps. Left alone, a few varieties take over. The player bridges gaps, brings in diversity and sets up the conditions for the next thing to happen.
+- **Species come from genetics.** Every plant has a genome. Its shape and colour are generated from that genome, and so are its growth rate and spread. Species are groups of similar genomes, not hard-coded types. Crossing two plants produces something new.
+- **The planet shows how you're doing.** There's no HUD progress bar. The world starts muted and dusty, and as it gets wilder it becomes more saturated, more varied and finally psychedelic, with bioluminescent nights under the stars. The wildness score only appears in the zoomed-out planet view.
+- **No failure.** Plants don't die. There's gentle pressure on choices (limited energy, limited seeds) but nothing to lose.
+
+## Look
+
+Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal and coral palette under dusk lighting.
+
+- Flat-shaded low-poly everything: faceted planet, icosphere-like canopies, chunky stems.
+- Purple atmospheric fog that cools and flattens distant things. On a small planet the horizon is close, so fog matters less for hiding distance and more for mood.
+- Small emissive details (flowers, spores, bioluminescence) with gentle bloom.
+- A colour grade driven by the wildness score. At zero it's dusty greys and ochres under a purple sky. At the target it's the full saturated palette of the reference and beyond.
+- Starry sky, so night is never fully dark. Night is deep purple, lit increasingly by glowing plants as the planet comes alive.
+
+## Tech
+
+- three.js `WebGPURenderer` with TSL, TypeScript strict, Vite, Vitest. Desktop Chrome, mouse and keyboard. Same stack as `explore-and-survive`.
+- Everything procedural. No model or texture assets.
+- **No physics engine.** The ground is a height function on the sphere, so walking means radial gravity plus a height lookup. Rapier would be overkill.
+- **The simulation is separate from rendering.** The ecosystem (plants, genetics, animals, comets, score) is plain TypeScript with no three.js imports, running on a fixed tick. That makes it unit-testable and lets a headless script run the planet for hours of game time in seconds, which we'll need for balancing.
+- Deterministic from a seed (`?seed=N`) for reproducible screenshots and bugs.
+- Code to bring over from `explore-and-survive` (MIT): `Input`, `Spring`, `Seed`/`NoiseJS`, the Playwright screenshot tool, and `docs/THREE-NOTES.md` with its API gotchas. Its rendering and vegetation code targets a realistic look and doesn't suit flat-shaded low-poly, so we start that fresh.
+
+## The planet
+
+- Radius about 75 m, so roughly two minutes to walk round at robot speed. The number is easy to tune.
+- A subdivided icosphere displaced by noise: gentle hills, a few rocky outcrops and craters. Flat shaded.
+- The ground height is an analytic function of direction, so ground queries are cheap and need no raycasts against the mesh.
+- A **life field** stored on the planet's vertices. Plants raise it around them, and it tints the ground from dust to moss. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
+- A spatial hash on 3D positions, for neighbour queries such as crowding, pollination range and animal targeting.
+- Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes.
+
+## The robot
+
+- A procedural low-poly robot: a boxy body on treads with a head on a neck. Expressive through animation, not detail.
+- WASD moves relative to the camera. Up is always the surface normal.
+- Mouse cursor stays free (no pointer lock). In the 3/4 view you point at things.
+
+### Camera
+
+Fixed pitch at each zoom level, following the robot in its local tangent frame. Q/E or a right-drag rotates the yaw. The mouse wheel steps between levels, and some actions change the level automatically.
+
+- **Close**: for planting, harvesting, dusting and scanning.
+- **Walk**: the default 3/4 view.
+- **Planet**: the camera pulls right out to show the whole globe. Also shows the wildness score and species count. Toggle with Tab.
+
+### Actions
+
+Every action works on what's under the cursor, within reach of the robot.
+
+- **Plant**: pick a seed from the hotbar and click the ground.
+- **Harvest**: click a plant that has gone to seed to collect its seeds into the library.
+- **Dust pollen**: click a flowering plant to pick up its pollen, then click a compatible flowering plant to fertilise it. Its next seeds are hybrids. This is the only way to cross plants until pollinators arrive.
+- **Grow**: hold the right mouse button to beam at a plant and speed up its growth. Uses energy.
+- **Scan**: hover over a plant to see its species, growth stage and key traits.
+
+## Plants and genetics
+
+### Genome
+
+A small vector of numeric traits in [0, 1], roughly:
+
+| Group | Traits |
+|---|---|
+| Form | body plan (blob canopy / spire / fan / bulb), height, girth, branching, canopy size |
+| Colour | foliage hue, accent hue, flower hue |
+| Flower | flower size, nectar (attracts pollinators) |
+| Life | growth rate, spread radius, seed count, glow |
+
+The body plan picks a generator, and the remaining traits are its parameters. Starting species and comet species are hand-picked genomes, with a little random variation per seed.
+
+### Inheritance
+
+- **Self-seeding** produces near-clones with a small mutation.
+- **Pollination** (by hand or by insects) produces hybrids: each trait comes from one parent or a blend of both, plus mutation.
+- Two plants are **compatible** if their genomes are closer than a threshold. Very different plants won't cross. Bridging species through intermediate hybrids becomes a puzzle.
+- **Species** are found by clustering genomes with a simple leader algorithm. Each cluster gets a generated name and an icon colour. Diversity is measured over these clusters.
+
+### Life cycle
+
+Seed → sprout → juvenile → mature → flowering → seeding, then back to flowering. Growth speed depends on the growth-rate trait, the grow beam and crowding. When seeding, a plant occasionally drops seeds within its spread radius onto open ground. A crowding cap stops monocultures from filling every gap and leaves space for the player to intervene.
+
+### Rendering
+
+Thousands of plants that each look unique would be expensive. The trade-off:
+
+- Shape traits are rounded to a few levels each. Plants with the same rounded shape share one generated mesh, drawn as an `InstancedMesh`.
+- Colour, glow and growth-stage scale are set per instance, so colours stay continuous even though shapes are shared.
+- Meshes are generated lazily and cached.
+- Budget: about 4,000 plants for the first version.
+
+## Seed library
+
+- Seeds keep their own genome, grouped by species. Breeding only means something if the seed you plant is the cross you made.
+- The hotbar shows species. A library panel lists every seed you hold and the species you've discovered.
+- Library entries are what you carry to the next planet (later).
+
+## Comets
+
+- Every 1–2 minutes a comet streaks across the sky and lands somewhere random, often on the far side. Walking to it gets you exploring.
+- A comet carries either **seeds** of a new species (hand-picked genomes, released roughly in order of complexity) or **energy** for the grow beam.
+- A slow passive trickle of energy means you're never completely stuck waiting for a comet.
+
+## Animals
+
+Where animals come from is left as a mystery for later. For now they rise out of the ground near the conditions that attract them, which hints at something.
+
+1. **Pollinators**: small glowing moth-like insects in loose flocks. They arrive when there are enough flowering plants with high nectar in an area. They fly between flowering plants, carry pollen and make hybrids without you, which is when the ecosystem starts running itself.
+2. **Seed carriers**: small hopping creatures. They arrive once there's enough plant cover and diversity. They pick up seeds from seeding plants and drop them some distance away, crossing gaps that plants can't cross by themselves.
+
+Animals are simple steering agents in the simulation. The player can watch them but not interact.
+
+## Wildness score
+
+Computed in the simulation and used for the colour grade, bioluminescence and the win condition:
+
+- **Coverage**: the share of the planet's surface that the life field marks as alive.
+- **Diversity**: a Shannon index over species.
+- **Fauna**: which animal types are present, and how many.
+
+Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
+
+## Save
+
+localStorage, versioned. Saves genomes, plants (position, genome, age, stage), the life field, library, energy, time of day and animals. Autosaves periodically and when the page is hidden. Time only passes while playing.
+
+## Milestones
+
+Each milestone ends with something playable and a screenshot compared against the reference.
+
+1. **World**: scaffold, planet mesh, sky and stars, day/night, fog, bloom, the robot walking on the sphere, all three camera levels.
+2. **Plants you can look at**: genome, body-plan generators, and a debug gallery page that renders a grid of random genomes. Iterate here until the plants look right.
+3. **Gardening**: planting, growth stages, self-seeding and crowding, harvesting, seed library and hotbar, grow beam and energy, scanning.
+4. **Comets**: sky streak, impact site, seed and energy payloads, passive trickle.
+5. **Breeding**: dusting pollen, hybrids, compatibility, species clustering and names.
+6. **Coming alive**: life field and ground tint, wildness score, planet-view readout, colour grade progression, bioluminescence.
+7. **Animals**: pollinators, then seed carriers, with their arrival conditions.
+8. **Finish**: save and load, a headless balancing script, the win state, tuning.
+
+## Ideas for later
+
+- **More planets** with different conditions: gravity (jump height, plant height), poor soil that plants must improve, light, temperature, water. Plants adapted to one planet struggle on another, so breeding for the destination matters.
+- **Travel**: a ship, a star map, bringing the seed library with you.
+- **Tools and upgrades**: bigger seed pouch, wider grow beam, faster treads, a soil conditioner, a pollen sprayer. Possibly found in comets.
+- **Where the animals come from**: a mystery to uncover across planets.
+- **Larger animals**: grazers that trim plants and keep monocultures down, burrowers that improve soil, and eventually something big to watch from afar.
+- **Music and ambient sound**: generative music that grows richer with the wildness score.
+- **Seasons, drought or plant death** if the game needs more pressure.
+- **Photo mode.**
+- **Water**: pools and streams that plants need on drier planets.
