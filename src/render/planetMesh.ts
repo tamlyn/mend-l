@@ -11,47 +11,109 @@ import {
   type BufferGeometry,
 } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { attribute, vec3 } from 'three/tsl';
 import { valueNoise3 } from '../core/NoiseJS';
 import { Rng } from '../core/Seed';
+import type { LifeField } from '../sim/life';
 import type { Planet } from '../sim/planet';
+import { nightHere, wildnessLevel } from './world';
 
 const DUST = new Color('#c4ae98');
 const DUST_DARK = new Color('#a8948c');
 const ROCK = new Color('#8a80a0');
 
-/** About 2 m facets, big enough to read as low-poly from the walk camera. */
-export function buildPlanetMesh(planet: Planet): Mesh {
-  const detail = Math.round((planet.radius * 1.05) / 2);
-  const geo = new IcosahedronGeometry(1, detail);
-  const pos = geo.getAttribute('position') as BufferAttribute;
-  const colours = new Float32Array(pos.count * 3);
-  const v = new Vector3();
-  const centroid = new Vector3();
-  const c = new Color();
+/** moss comes in patches of these, so living ground isn't one flat colour */
+const MOSSES = [new Color('#c98a84'), new Color('#5f9e8a'), new Color('#8a78b4')];
+const MOSS_GLOW = new Color('#4ff0d0');
 
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i).normalize();
-    planet.surfacePoint(v, v);
-    pos.setXYZ(i, v.x, v.y, v.z);
+/**
+ * The planet's surface, about 2 m facets so it reads as low-poly from the
+ * walk camera. Each face is tinted from dust to moss by the life field, and
+ * moss glows faintly at night once the planet gets wild.
+ */
+export class Ground {
+  readonly mesh: Mesh;
+  private readonly dust: Float32Array;
+  private readonly moss: Float32Array;
+  /** how much moss a face can take; bare rock takes little */
+  private readonly fertility: Float32Array;
+  /** the life sample each face reads */
+  private readonly sample: Uint32Array;
+  private readonly colours: BufferAttribute;
+  private readonly life: BufferAttribute;
+  private version = -1;
+
+  constructor(planet: Planet, field: LifeField) {
+    const detail = Math.round((planet.radius * 1.05) / 2);
+    const geo = new IcosahedronGeometry(1, detail);
+    const pos = geo.getAttribute('position') as BufferAttribute;
+    const faces = pos.count / 3;
+    this.dust = new Float32Array(faces * 3);
+    this.moss = new Float32Array(faces * 3);
+    this.fertility = new Float32Array(faces);
+    this.sample = new Uint32Array(faces);
+    this.colours = new BufferAttribute(new Float32Array(pos.count * 3), 3);
+    this.life = new BufferAttribute(new Float32Array(pos.count), 1);
+    const v = new Vector3();
+    const centroid = new Vector3();
+    const c = new Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).normalize();
+      planet.surfacePoint(v, v);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+
+    // one colour per face so facets stay crisp
+    for (let f = 0; f < faces; f++) {
+      centroid.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) centroid.add(v.fromBufferAttribute(pos, f * 3 + k));
+      centroid.normalize();
+      const n = valueNoise3(centroid.x * 40, centroid.y * 40, centroid.z * 40, 17) * 0.5 + 0.5;
+      const rockiness = planet.rockiness(centroid);
+      c.copy(DUST).lerp(DUST_DARK, n * 0.7).lerp(ROCK, rockiness);
+      c.toArray(this.dust, f * 3);
+      // broad patches of each moss colour, with per-face jitter
+      const m = valueNoise3(centroid.x * 6, centroid.y * 6, centroid.z * 6, 31) * 0.5 + 0.5;
+      const t = Math.min(0.999, Math.max(0, m * 1.6 - 0.3)) * (MOSSES.length - 1);
+      const lo = MOSSES[Math.floor(t)] as Color;
+      const hi = MOSSES[Math.ceil(t)] as Color;
+      c.lerpColors(lo, hi, t - Math.floor(t)).offsetHSL(0, 0, (n - 0.5) * 0.08);
+      c.toArray(this.moss, f * 3);
+      this.fertility[f] = 1 - rockiness * 0.7;
+      this.sample[f] = field.nearest(centroid);
+    }
+
+    geo.setAttribute('color', this.colours);
+    geo.setAttribute('life', this.life);
+    geo.computeVertexNormals();
+
+    const mat = new MeshStandardNodeMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+    const glow = attribute<'float'>('life', 'float').mul(nightHere()).mul(wildnessLevel).mul(0.25);
+    mat.emissiveNode = vec3(MOSS_GLOW.r, MOSS_GLOW.g, MOSS_GLOW.b).mul(glow);
+    this.mesh = new Mesh(geo, mat);
+    this.mesh.receiveShadow = true;
+    this.sync(field);
   }
 
-  // one colour per face so facets stay crisp
-  for (let f = 0; f < pos.count; f += 3) {
-    centroid.set(0, 0, 0);
-    for (let k = 0; k < 3; k++) centroid.add(v.fromBufferAttribute(pos, f + k));
-    centroid.normalize();
-    const n = valueNoise3(centroid.x * 40, centroid.y * 40, centroid.z * 40, 17) * 0.5 + 0.5;
-    c.copy(DUST).lerp(DUST_DARK, n * 0.7).lerp(ROCK, planet.rockiness(centroid));
-    for (let k = 0; k < 3; k++) c.toArray(colours, (f + k) * 3);
+  sync(field: LifeField): void {
+    if (field.version === this.version) return;
+    this.version = field.version;
+    const colours = this.colours.array as Float32Array;
+    const lifeAttr = this.life.array as Float32Array;
+    for (let f = 0; f < this.sample.length; f++) {
+      const life = (field.life[this.sample[f] as number] as number) * (this.fertility[f] as number);
+      for (let k = 0; k < 3; k++) {
+        const d = this.dust[f * 3 + k] as number;
+        const m = this.moss[f * 3 + k] as number;
+        const value = d + (m - d) * life;
+        for (let corner = 0; corner < 3; corner++) colours[(f * 3 + corner) * 3 + k] = value;
+      }
+      lifeAttr[f * 3] = lifeAttr[f * 3 + 1] = lifeAttr[f * 3 + 2] = life;
+    }
+    this.colours.needsUpdate = true;
+    this.life.needsUpdate = true;
   }
-
-  geo.setAttribute('color', new BufferAttribute(colours, 3));
-  geo.computeVertexNormals();
-
-  const mat = new MeshStandardNodeMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
-  const mesh = new Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
 export function buildRocks(planet: Planet): InstancedMesh {

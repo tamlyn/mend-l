@@ -104,7 +104,7 @@
         opacity: 0.85;
       }
       #hud .energy .track,
-      #hud .scan .bar {
+      #hud .trait .bar {
         width: 160px;
         height: 6px;
         border-radius: 3px;
@@ -116,7 +116,8 @@
         background: linear-gradient(90deg, #6ee8e0, #9ffcff);
         transition: width 0.2s;
       }
-      #hud .scan {
+      #hud .scan,
+      #hud .wildness {
         position: absolute;
         top: 16px;
         right: 16px;
@@ -133,23 +134,41 @@
         opacity: 0.75;
         margin: 2px 0 10px;
       }
-      #hud .scan .trait {
+      #hud .wildness {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        text-align: center;
+      }
+      #hud .wildness > .label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.75;
+      }
+      #hud .wildness .score {
+        font-size: 30px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      #hud .trait {
         display: grid;
-        grid-template-columns: 64px 1fr 56px;
+        grid-template-columns: 64px 1fr 64px;
         align-items: center;
         gap: 8px;
         margin: 4px 0;
         font-size: 12px;
+        text-align: left;
       }
-      #hud .scan .bar {
+      #hud .trait .bar {
         width: auto;
         height: 5px;
       }
-      #hud .scan .bar .fill {
+      #hud .trait .bar .fill {
         height: 100%;
         background: #f6d27a;
       }
-      #hud .scan .value {
+      #hud .trait .value {
         text-align: right;
         opacity: 0.75;
       }

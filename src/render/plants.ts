@@ -11,6 +11,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, luminance, mix, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
 import { buildPlant, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
+import { nightHere, wildnessLevel } from './world';
 
 export interface PlantColours {
   foliage: Color;
@@ -31,10 +32,11 @@ export function plantColours(g: Genome): PlantColours {
 
 /**
  * Per-instance colours, kept few because WebGPU allows only eight vertex
- * buffers. Glow rides in the petal colour's fourth channel.
+ * buffers. Glow rides in the fourth channel: the genome's glow on the
+ * foliage, and on the petals whatever the flower or seed head shows.
  */
 const INSTANCE_ATTRIBUTES = [
-  ['iFoliage', 3],
+  ['iFoliage', 4],
   ['iAccent', 3],
   ['iPetal', 4],
 ] as const;
@@ -43,7 +45,8 @@ const INSTANCE_ATTRIBUTES = [
 function createMaterial(): MeshStandardNodeMaterial {
   const part = attribute<'vec2'>('part', 'vec2');
   const role = part.x;
-  const foliage = attribute<'vec3'>('iFoliage', 'vec3');
+  const foliageGlowing = attribute<'vec4'>('iFoliage', 'vec4');
+  const foliage = foliageGlowing.xyz;
   const accent = attribute<'vec3'>('iAccent', 'vec3');
   const petal = attribute<'vec4'>('iPetal', 'vec4');
   // stems are a dark, greyed take on the foliage
@@ -55,7 +58,11 @@ function createMaterial(): MeshStandardNodeMaterial {
   );
   const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
   mat.colorNode = base.mul(part.y);
-  mat.emissiveNode = select(role.greaterThan(1.5), base.mul(petal.w), vec3(0));
+  // bioluminescence: glowing parts brighten at night, and more so the wilder the planet
+  const night = nightHere();
+  const flowerGlow = petal.w.mul(night.mul(wildnessLevel.mul(2.5).add(0.5)).add(1));
+  const foliageGlow = foliageGlowing.w.mul(night).mul(wildnessLevel).mul(0.4);
+  mat.emissiveNode = base.mul(select(role.greaterThan(1.5), flowerGlow, select(role.greaterThan(0.5), foliageGlow, 0)));
   return mat;
 }
 
@@ -82,7 +89,7 @@ export class PlantBatch {
   add(colours: PlantColours): number {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
     const i = this.count++;
-    this.set(i, 'iFoliage', colours.foliage.toArray());
+    this.set(i, 'iFoliage', [...colours.foliage.toArray(), colours.glow]);
     this.set(i, 'iAccent', colours.accent.toArray());
     this.set(i, 'iPetal', [...colours.petal.toArray(), colours.glow]);
     for (const mesh of [this.body, this.flowers]) {

@@ -5,7 +5,8 @@ import { Rng } from './core/Seed';
 import { Input } from './core/input';
 import { CameraRig, ZOOM_LEVELS, type ZoomLevel } from './game/cameraRig';
 import { Robot } from './game/robot';
-import { buildPlanetMesh, buildRocks } from './render/planetMesh';
+import { Ground, buildRocks } from './render/planetMesh';
+import { wildnessLevel } from './render/world';
 import { Post } from './render/post';
 import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
@@ -13,6 +14,8 @@ import { CATALOGUE } from './sim/catalogue';
 import { Garden } from './sim/garden';
 import { SeedLibrary } from './sim/library';
 import { Taxonomy } from './sim/species';
+import { LifeField } from './sim/life';
+import { wildness } from './sim/wildness';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
@@ -42,7 +45,9 @@ async function boot(): Promise<void> {
   const seed = Number(params.get('seed') ?? 1);
   const planet = new Planet(seed);
   const scene = new Scene();
-  scene.add(buildPlanetMesh(planet), buildRocks(planet));
+  const life = new LifeField(planet.radius);
+  const ground = new Ground(planet, life);
+  scene.add(ground.mesh, buildRocks(planet));
 
   const robot = new Robot(planet, planet.flatSpot(new Vector3(0.15, 0.2, 1), new Rng(seed)));
   scene.add(robot.object);
@@ -65,7 +70,15 @@ async function boot(): Promise<void> {
   const library = new SeedLibrary(taxonomy);
   const starter = CATALOGUE[0]!;
   library.add({ species: taxonomy.register(starter.name, starter.genome).id, genome: starter.genome }, 5);
-  if (params.get('demo') === '1') plantDemo(garden, library, taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
+  if (params.get('demo') === '1') {
+    plantDemo(garden, library, taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
+    // as if the demo garden had been there a while
+    life.update(60, garden.plants);
+  }
+  /** overrides the wildness the look is driven by, for testing */
+  const forcedWild = params.has('wild') ? Number(params.get('wild')) : null;
+  let wild = wildness(garden.plants, life.coverage);
+  let lifeVersion = -1;
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
   const gardener = new Gardener(planet, garden, library, taxonomy, robot, rig.camera, hud);
@@ -112,6 +125,15 @@ async function boot(): Promise<void> {
     gardener.update(dt, input);
     garden.update(dt * speed);
     gardenView.sync(garden);
+    life.update(dt * speed, garden.plants);
+    ground.sync(life);
+    if (life.version !== lifeVersion) {
+      lifeVersion = life.version;
+      wild = wildness(garden.plants, life.coverage);
+    }
+    const look = forcedWild ?? wild.score;
+    wildnessLevel.value = look;
+    post.setWildness(look);
     comets.update(dt * speed, robot.dir);
     const newest = comets.comets.at(-1);
     if (newest && newest.id > lastComet) {
@@ -126,6 +148,7 @@ async function boot(): Promise<void> {
     rig.update(dt, turn, input.wheelSteps);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);
+    hud.setWildness(rig.levelName === 'planet' ? wild : null);
     post.render();
     input.endFrame();
 

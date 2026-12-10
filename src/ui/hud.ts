@@ -36,6 +36,8 @@ export class Hud {
   private readonly toasts = el('div', 'toasts');
   private readonly markers = el('div', 'markers');
   private readonly pollen = el('div', 'pollen');
+  private readonly wildness = el('div', 'wildness');
+  private wildnessKey = '';
   private hotbarKey = '';
   private scanKey = '';
 
@@ -45,7 +47,8 @@ export class Hud {
     const bottom = el('div', 'bottom');
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
-    root.append(this.markers, bottom, this.scan, this.toasts);
+    root.append(this.markers, bottom, this.scan, this.toasts, this.wildness);
+    this.wildness.hidden = true;
     this.scan.hidden = true;
   }
 
@@ -79,15 +82,7 @@ export class Hud {
     this.scan.replaceChildren(
       el('div', 'title', info.name),
       el('div', 'status', info.status),
-      ...info.traits.map(([label, value, text]) => {
-        const row = el('div', 'trait');
-        const bar = el('div', 'bar');
-        const fill = el('div', 'fill');
-        fill.style.width = `${Math.round(value * 100)}%`;
-        bar.append(fill);
-        row.append(el('span', 'label', label), bar, el('span', 'value', text));
-        return row;
-      }),
+      ...info.traits.map(([label, value, text]) => traitRow(label, value, text)),
     );
   }
 
@@ -120,6 +115,21 @@ export class Hud {
     this.pollen.replaceChildren(swatch, text);
   }
 
+  /** the planet-view readout; null hides it */
+  setWildness(w: { score: number; coverage: number; diversity: number; species: number } | null): void {
+    this.wildness.hidden = !w;
+    if (!w) return;
+    const key = JSON.stringify(w, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) : v));
+    if (key === this.wildnessKey) return;
+    this.wildnessKey = key;
+    this.wildness.replaceChildren(
+      el('div', 'label', 'Wildness'),
+      el('div', 'score', `${Math.round(w.score * 100)}%`),
+      traitRow('Cover', w.coverage, `${Math.round(w.coverage * 100)}%`),
+      traitRow('Diversity', w.diversity, `${w.species} species`),
+    );
+  }
+
   setHint(text: string | null): void {
     if (this.hint.textContent !== (text ?? '')) this.hint.textContent = text ?? '';
   }
@@ -130,6 +140,17 @@ export class Hud {
     setTimeout(() => t.classList.add('gone'), 2200);
     setTimeout(() => t.remove(), 3000);
   }
+}
+
+/** a labelled bar from 0 to 1 */
+function traitRow(label: string, value: number, text: string): HTMLElement {
+  const row = el('div', 'trait');
+  const bar = el('div', 'bar');
+  const fill = el('div', 'fill');
+  fill.style.width = `${Math.round(value * 100)}%`;
+  bar.append(fill);
+  row.append(el('span', 'label', label), bar, el('span', 'value', text));
+  return row;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {

@@ -30,6 +30,7 @@ import {
   uniform,
   vec3,
 } from 'three/tsl';
+import { sunDirection } from './world';
 import { smoothstep as smooth } from '../sim/planet';
 
 interface Palette {
@@ -180,6 +181,7 @@ export class Sky {
     this.uHorizon.value.copy(p.horizon);
     this.uSunColour.value.copy(p.sun);
     this.uSunDir.value.copy(this.sunDir);
+    sunDirection.value.copy(this.sunDir);
     this.uUp.value.copy(up);
     this.uStars.value = Math.max(p.stars, space);
     this.uSpace.value = space;

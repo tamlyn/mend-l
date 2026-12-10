@@ -18,6 +18,7 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 - Flat-shaded low-poly everything: faceted planet, icosphere-like canopies, chunky stems.
 - Purple atmospheric fog that cools and flattens distant things. On a small planet the horizon is close, so fog matters less for hiding distance and more for mood.
 - Small emissive details (flowers, spores, bioluminescence) with gentle bloom.
+- Night-time glow is worked out per fragment from the sun direction, so from planet view only the night side glows. Flowers glow brighter at night the wilder the planet is; glowing species' foliage and living ground (moss) join in as wildness rises.
 - A colour grade driven by the wildness score. At zero it's dusty greys and ochres under a purple sky. At the target it's the full saturated palette of the reference and beyond.
 - Starry sky, so night is never fully dark. Night is deep purple, lit increasingly by glowing plants as the planet comes alive.
 
@@ -128,6 +129,8 @@ Computed in the simulation and used for the colour grade, bioluminescence and th
 - **Coverage**: the share of the planet's surface that the life field marks as alive.
 - **Diversity**: a Shannon index over species.
 - **Fauna**: which animal types are present, and how many.
+
+Coverage counts against a target of 40% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 12. Fauna joins in milestone 7. All the targets are placeholders until balancing.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
