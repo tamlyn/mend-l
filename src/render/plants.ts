@@ -1,0 +1,158 @@
+import {
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  type Object3D,
+} from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { attribute, luminance, mix, select, vec3 } from 'three/tsl';
+import type { Genome } from '../sim/genome';
+import { buildPlant, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
+
+export interface PlantColours {
+  foliage: Color;
+  accent: Color;
+  petal: Color;
+  glow: number;
+}
+
+/** Saturation and lightness are fixed per role so any hue sits in the palette. */
+export function plantColours(g: Genome): PlantColours {
+  return {
+    foliage: new Color().setHSL(g.foliageHue, 0.42, 0.5),
+    accent: new Color().setHSL(g.accentHue, 0.55, 0.62),
+    petal: new Color().setHSL(g.flowerHue, 0.7, 0.62),
+    glow: g.glow * g.glow * 1.5,
+  };
+}
+
+/**
+ * Per-instance colours, kept few because WebGPU allows only eight vertex
+ * buffers. Glow rides in the petal colour's fourth channel.
+ */
+const INSTANCE_ATTRIBUTES = [
+  ['iFoliage', 3],
+  ['iAccent', 3],
+  ['iPetal', 4],
+] as const;
+
+/** one material for every plant; colours come from per-instance attributes */
+function createMaterial(): MeshStandardNodeMaterial {
+  const part = attribute<'vec2'>('part', 'vec2');
+  const role = part.x;
+  const foliage = attribute<'vec3'>('iFoliage', 'vec3');
+  const accent = attribute<'vec3'>('iAccent', 'vec3');
+  const petal = attribute<'vec4'>('iPetal', 'vec4');
+  // stems are a dark, greyed take on the foliage
+  const stem = mix(foliage, vec3(luminance(foliage)), 0.5).mul(0.5);
+  const base = select(
+    role.greaterThan(2.5),
+    petal.xyz,
+    select(role.greaterThan(1.5), accent, select(role.greaterThan(0.5), foliage, stem)),
+  );
+  const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
+  mat.colorNode = base.mul(part.y);
+  mat.emissiveNode = select(role.greaterThan(1.5), base.mul(petal.w), vec3(0));
+  return mat;
+}
+
+let material: MeshStandardNodeMaterial | null = null;
+
+/** All the plants that share one shape. Grows its buffers as plants are added. */
+class PlantBatch {
+  private body: InstancedMesh;
+  private flowers: InstancedMesh;
+  private capacity = 0;
+  private count = 0;
+
+  constructor(
+    private readonly template: PlantGeometry,
+    private readonly parent: Object3D,
+  ) {
+    material ??= createMaterial();
+    this.body = new InstancedMesh(template.body, material, 0);
+    this.flowers = new InstancedMesh(template.flowers, material, 0);
+    this.grow(16);
+  }
+
+  add(matrix: Matrix4, colours: PlantColours, flowering: boolean): void {
+    if (this.count === this.capacity) this.grow(this.capacity * 2);
+    const i = this.count++;
+    this.body.setMatrixAt(i, matrix);
+    this.flowers.setMatrixAt(i, flowering ? matrix : ZERO);
+    for (const mesh of [this.body, this.flowers]) {
+      const geo = mesh.geometry;
+      const set = (name: string, values: number[]): void => {
+        const attr = geo.getAttribute(name) as InstancedBufferAttribute;
+        attr.array.set(values, i * attr.itemSize);
+        attr.needsUpdate = true;
+      };
+      set('iFoliage', colours.foliage.toArray());
+      set('iAccent', colours.accent.toArray());
+      set('iPetal', [...colours.petal.toArray(), colours.glow]);
+      mesh.count = this.count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Swaps in new meshes with room for more instances. They get new geometry
+   * objects too, because the renderer caches a geometry's attribute layout.
+   */
+  private grow(capacity: number): void {
+    const old = [this.body, this.flowers];
+    this.body = this.resized(this.body, this.template.body, capacity);
+    this.flowers = this.resized(this.flowers, this.template.flowers, capacity);
+    this.parent.remove(...old);
+    this.parent.add(this.body, this.flowers);
+    this.capacity = capacity;
+  }
+
+  private resized(mesh: InstancedMesh, template: BufferGeometry, capacity: number): InstancedMesh {
+    const geo = new BufferGeometry();
+    for (const name of ['position', 'normal', 'part']) geo.setAttribute(name, template.getAttribute(name));
+    geo.boundingSphere = template.boundingSphere;
+    for (const [name, size] of INSTANCE_ATTRIBUTES) {
+      const next = new InstancedBufferAttribute(new Float32Array(capacity * size), size);
+      const prev = mesh.geometry.getAttribute(name) as InstancedBufferAttribute | undefined;
+      if (prev) next.array.set(prev.array);
+      geo.setAttribute(name, next);
+    }
+    const next = new InstancedMesh(geo, mesh.material, capacity);
+    next.instanceMatrix.array.set(mesh.instanceMatrix.array.subarray(0, this.count * 16));
+    next.count = this.count;
+    next.castShadow = true;
+    next.receiveShadow = true;
+    // instances are spread over the planet, so the template's bounds would cull wrongly
+    next.frustumCulled = false;
+    if (mesh.geometry !== template) mesh.geometry.dispose();
+    mesh.dispose();
+    return next;
+  }
+}
+
+/** Draws plants, sharing a mesh between all plants with the same rounded shape. */
+export class PlantRenderer {
+  private readonly batches = new Map<string, PlantBatch>();
+
+  constructor(private readonly parent: Object3D) {}
+
+  add(genome: Genome, matrix: Matrix4, flowering = true): void {
+    const key = shapeKey(shapeOf(genome));
+    let batch = this.batches.get(key);
+    if (!batch) {
+      batch = new PlantBatch(buildPlant(shapeOf(genome)), this.parent);
+      this.batches.set(key, batch);
+    }
+    batch.add(matrix, plantColours(genome), flowering);
+  }
+
+  get meshCount(): number {
+    return this.batches.size;
+  }
+}
+
+const ZERO = new Matrix4().makeScale(0, 0, 0);

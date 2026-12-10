@@ -1,7 +1,7 @@
 /**
  * Boots the game in a WebGPU-capable headless Chromium, waits for it to be
  * ready and saves a screenshot. Any unrecognised --flag is passed through as
- * a URL parameter.
+ * a URL parameter. --page gallery.html shoots the plant gallery instead.
  *
  *   npx tsx tools/shoot.ts --out shots/walk.png --zoom walk --tod 0.4 --keys KeyW:2000
  */
@@ -27,11 +27,11 @@ function parseArgs(argv: string[]): Record<string, string> {
 }
 
 async function main(): Promise<void> {
-  const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, ...rest } = parseArgs(
+  const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, page: path = '', ...rest } = parseArgs(
     process.argv.slice(2),
   );
   const q = new URLSearchParams({ freeze: '1', ...rest });
-  const url = `${BASE}/?${q.toString()}`;
+  const url = `${BASE}/${path}?${q.toString()}`;
   console.log(`[shoot] ${url} → ${out}`);
 
   const { browser } = await launchWebGPU();
