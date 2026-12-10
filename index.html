@@ -21,10 +21,152 @@
         width: 100%;
         height: 100%;
       }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        color: #f0e6f6;
+        font-size: 13px;
+        text-shadow: 0 1px 2px #0006;
+      }
+      #hud .bottom {
+        position: absolute;
+        left: 50%;
+        bottom: 40px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      #hud .hint {
+        min-height: 18px;
+        font-size: 14px;
+      }
+      #hud .hotbar {
+        display: flex;
+        gap: 6px;
+      }
+      #hud .slot {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 12px;
+        border: 2px solid transparent;
+        background: #2a1f44cc;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #hud .slot.selected {
+        border-color: #f6d27a;
+        background: #3e2e60e6;
+      }
+      #hud .slot .key {
+        opacity: 0.5;
+        font-size: 11px;
+      }
+      #hud .swatch {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      #hud .slot .name {
+        white-space: nowrap;
+      }
+      #hud .slot .count {
+        opacity: 0.75;
+      }
+      #hud .empty {
+        opacity: 0.6;
+      }
+      #hud .energy {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        opacity: 0.85;
+      }
+      #hud .energy .track,
+      #hud .scan .bar {
+        width: 160px;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff26;
+        overflow: hidden;
+      }
+      #hud .energy .fill {
+        height: 100%;
+        background: linear-gradient(90deg, #6ee8e0, #9ffcff);
+        transition: width 0.2s;
+      }
+      #hud .scan {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        width: 240px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #2a1f44d9;
+      }
+      #hud .scan .title {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      #hud .scan .status {
+        opacity: 0.75;
+        margin: 2px 0 10px;
+      }
+      #hud .scan .trait {
+        display: grid;
+        grid-template-columns: 64px 1fr 56px;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0;
+        font-size: 12px;
+      }
+      #hud .scan .bar {
+        width: auto;
+        height: 5px;
+      }
+      #hud .scan .bar .fill {
+        height: 100%;
+        background: #f6d27a;
+      }
+      #hud .scan .value {
+        text-align: right;
+        opacity: 0.75;
+      }
+      #hud .toasts {
+        position: absolute;
+        top: 40%;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      #hud .toast {
+        padding: 6px 14px;
+        border-radius: 12px;
+        background: #2a1f44cc;
+        font-size: 15px;
+        transition: opacity 0.8s, transform 0.8s;
+      }
+      #hud .toast.gone {
+        opacity: 0;
+        transform: translateY(-12px);
+      }
       #help {
         position: fixed;
         left: 16px;
-        bottom: 14px;
+        top: 14px;
+        max-width: 420px;
         color: #e8dcf0;
         opacity: 0.6;
         font-size: 13px;
@@ -36,7 +178,11 @@
   </head>
   <body>
     <div id="app"></div>
-    <div id="help">W/S drive · A/D steer · Q/E or right-drag look around · scroll to zoom · Tab planet view</div>
+    <div id="hud"></div>
+    <div id="help">
+      W/S drive · A/D steer · click to plant or harvest · hold right mouse to grow · 1–9 pick seeds · Q/E or
+      middle-drag look around · scroll to zoom · Tab planet view
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

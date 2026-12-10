@@ -9,6 +9,9 @@ interface Crater {
   depth: number;
 }
 
+/** upper bound on how far terrain rises above the nominal radius */
+const MAX_ELEVATION = 8;
+
 export interface Rock {
   dir: Vector3;
   /** footprint radius in metres, also used for collision */
@@ -62,6 +65,39 @@ export class Planet {
     const py = this.surfacePoint(_d.copy(dir).addScaledVector(t2, e).normalize(), _p2);
     out.crossVectors(px.sub(p0), py.sub(p0)).normalize();
     return out.dot(dir) < 0 ? out.negate() : out;
+  }
+
+  /**
+   * Where a ray first hits the ground, or null if it misses. Jumps to the
+   * highest possible terrain shell, then marches and refines.
+   */
+  raycast(origin: Vector3, direction: Vector3, out = new Vector3()): Vector3 | null {
+    const shell = this.radius + MAX_ELEVATION;
+    const b = origin.dot(direction);
+    const c = origin.lengthSq() - shell * shell;
+    const disc = b * b - c;
+    if (disc < 0) return null;
+    let t = Math.max(0, -b - Math.sqrt(disc));
+    const end = -b + Math.sqrt(disc);
+    const above = (d: number): boolean => {
+      _r.copy(origin).addScaledVector(direction, d);
+      return _r.length() > this.surfaceRadius(_d.copy(_r).normalize());
+    };
+    const step = 0.4;
+    while (t < end) {
+      if (!above(t + step)) {
+        let lo = t;
+        let hi = t + step;
+        for (let i = 0; i < 10; i++) {
+          const mid = (lo + hi) / 2;
+          if (above(mid)) lo = mid;
+          else hi = mid;
+        }
+        return out.copy(origin).addScaledVector(direction, hi);
+      }
+      t += step;
+    }
+    return null;
   }
 
   /** the flattest open spot within a few metres of `near` */
@@ -148,3 +184,4 @@ const _p0 = new Vector3();
 const _p1 = new Vector3();
 const _p2 = new Vector3();
 const _d = new Vector3();
+const _r = new Vector3();

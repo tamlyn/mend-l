@@ -7,6 +7,8 @@ export class Input {
   private readonly presses = new Set<string>();
   private wheel = 0;
   private dragX = 0;
+  /** pointer position in normalised device coordinates, or null when off the canvas */
+  pointer: { x: number; y: number } | null = null;
 
   constructor(dom: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -17,13 +19,19 @@ export class Input {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     dom.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
       this.keys.add(`Mouse${e.button}`);
       this.presses.add(`Mouse${e.button}`);
     });
     window.addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
     window.addEventListener('mousemove', (e) => {
-      if (this.keys.has('Mouse2')) this.dragX += e.movementX;
+      if (this.keys.has('Mouse1')) this.dragX += e.movementX;
     });
+    dom.addEventListener('pointermove', (e) => {
+      const r = dom.getBoundingClientRect();
+      this.pointer = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 };
+    });
+    dom.addEventListener('pointerleave', () => (this.pointer = null));
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener(
       'wheel',
@@ -49,7 +57,7 @@ export class Input {
     return this.wheel;
   }
 
-  /** horizontal right-drag distance this frame, in pixels */
+  /** horizontal middle-drag distance this frame, in pixels */
   get drag(): number {
     return this.dragX;
   }

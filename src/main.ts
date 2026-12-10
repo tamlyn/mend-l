@@ -8,6 +8,13 @@ import { Robot } from './game/robot';
 import { buildPlanetMesh, buildRocks } from './render/planetMesh';
 import { Post } from './render/post';
 import { Sky } from './render/sky';
+import { GardenView } from './render/gardenView';
+import { CATALOGUE } from './sim/catalogue';
+import { Garden } from './sim/garden';
+import { SeedLibrary } from './sim/library';
+import { Gardener } from './game/gardener';
+import { plantDemo } from './game/demo';
+import { Hud } from './ui/hud';
 import { Planet } from './sim/planet';
 
 const params = new URLSearchParams(location.search);
@@ -46,6 +53,18 @@ async function boot(): Promise<void> {
   const post = new Post(renderer, scene, rig.camera);
   const input = new Input(renderer.domElement);
 
+  const garden = new Garden(planet, new Rng(seed ^ 0x9a4d));
+  const library = new SeedLibrary();
+  const starter = CATALOGUE[0]!;
+  library.add({ species: library.addSpecies(starter.name, starter.genome).id, genome: starter.genome }, 5);
+  if (params.get('demo') === '1') plantDemo(garden, library, robot.dir, planet.radius, new Rng(seed + 7));
+  const gardenView = new GardenView();
+  const hud = new Hud(document.getElementById('hud') as HTMLElement);
+  const gardener = new Gardener(planet, garden, library, robot, rig.camera, hud);
+  scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object);
+  /** simulation speed multiplier, for testing */
+  const speed = Number(params.get('speed') ?? 1);
+
   const resize = (): void => {
     renderer.setSize(innerWidth, innerHeight);
     rig.camera.aspect = innerWidth / innerHeight;
@@ -79,6 +98,9 @@ async function boot(): Promise<void> {
     if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
     if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
     robot.update(dt, throttle, steer);
+    gardener.update(dt, input);
+    garden.update(dt * speed);
+    gardenView.sync(garden);
     rig.update(dt, turn, input.wheelSteps);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);

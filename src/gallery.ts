@@ -68,7 +68,7 @@ async function boot(): Promise<void> {
       row.forEach((g, i) => {
         const pos = new Vector3((i - (row.length - 1) / 2) * SPACING, 0, (2 - r) * SPACING);
         m.compose(pos, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rng.range(0, 6.28)), new Vector3(1, 1, 1));
-        plants.add(g, m);
+        plants.update(plants.add(g), m, 'flower');
       });
     });
     console.log(`seed ${seed}: ${plants.meshCount} distinct meshes`);

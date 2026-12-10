@@ -1,0 +1,223 @@
+import { Vector3 } from 'three';
+import type { Rng } from '../core/Seed';
+import { heightFromTrait, mutate, type Genome } from './genome';
+import type { Seed } from './library';
+import { tangentOf, type Planet } from './planet';
+
+export type Phase = 'growing' | 'resting' | 'flowering' | 'seeding';
+
+export interface Plant {
+  readonly id: number;
+  readonly species: number;
+  readonly genome: Genome;
+  /** unit vector from the planet's centre */
+  readonly dir: Vector3;
+  /** ground point the plant stands on */
+  readonly position: Vector3;
+  /** radius of ground it claims, in metres */
+  readonly footprint: number;
+  readonly height: number;
+  /** 0 when planted, 1 when mature */
+  growth: number;
+  phase: Phase;
+  /** seconds spent in the current phase (after maturity) */
+  phaseTime: number;
+  /** seeds ready to harvest or drop */
+  seeds: number;
+  /** neighbours close enough to slow its growth */
+  crowding: number;
+  /** growth-rate multiplier for this tick, set by the grow beam */
+  boost: number;
+  /** seconds until the next seed drops, while seeding */
+  dropTimer: number;
+}
+
+export const MAX_PLANTS = 4000;
+const CELL = 5;
+/** chance a dropped seed takes root */
+const GERMINATION = 0.5;
+/** a dropped seed fails with this many of its own species within KIN_RADIUS */
+const MAX_KIN = 4;
+const KIN_RADIUS = 4;
+
+/** How long each part of the life cycle lasts, in seconds at normal speed. */
+export function timings(g: Genome): { mature: number; rest: number; flower: number; seed: number } {
+  const slow = 1 - g.growthRate;
+  return { mature: 45 + slow * 135, rest: 15 + slow * 30, flower: 25, seed: 30 };
+}
+
+export function spreadRadius(g: Genome): number {
+  return 2 + g.spread * 6;
+}
+
+export function footprintOf(g: Genome): number {
+  return 0.3 + heightFromTrait(g.height) * 0.22;
+}
+
+/**
+ * Every plant on the planet and its life cycle. Mature plants loop through
+ * resting, flowering and seeding. While seeding they drop seeds nearby one
+ * at a time, so harvesting early gets you more and leaving them lets the
+ * plant spread by itself.
+ */
+export class Garden {
+  readonly plants: Plant[] = [];
+  private readonly grid = new Map<string, Plant[]>();
+
+  constructor(
+    private readonly planet: Planet,
+    private readonly rng: Rng,
+  ) {}
+
+  /** why a seed can't go here, or null if it can */
+  blocked(dir: Vector3, genome: Genome): string | null {
+    if (this.plants.length >= MAX_PLANTS) return 'The planet is full';
+    if (this.planet.rockiness(dir) > 0.45) return 'Too rocky';
+    const foot = footprintOf(genome);
+    const r = this.planet.radius;
+    for (const rock of this.planet.rocks) {
+      if (rock.dir.distanceTo(dir) * r < rock.radius + foot) return 'Too rocky';
+    }
+    const pos = this.planet.surfacePoint(dir, _p);
+    for (const other of this.near(pos, foot + 1.5)) {
+      if (other.position.distanceTo(pos) < (other.footprint + foot) * 0.8) return 'Too crowded';
+    }
+    return null;
+  }
+
+  plant(seed: Seed, dir: Vector3): Plant | null {
+    if (this.blocked(dir, seed.genome)) return null;
+    const footprint = footprintOf(seed.genome);
+    const p: Plant = {
+      id: this.plants.length,
+      species: seed.species,
+      genome: seed.genome,
+      dir: dir.clone().normalize(),
+      position: this.planet.surfacePoint(dir.clone().normalize()),
+      footprint,
+      height: heightFromTrait(seed.genome.height),
+      growth: 0,
+      phase: 'growing',
+      phaseTime: 0,
+      seeds: 0,
+      crowding: 0,
+      boost: 1,
+      dropTimer: 0,
+    };
+    for (const other of this.near(p.position, CELL - 0.1)) {
+      if (other.position.distanceTo(p.position) < (other.footprint + footprint) * 1.6) {
+        other.crowding++;
+        p.crowding++;
+      }
+    }
+    this.plants.push(p);
+    const key = cellKey(p.position);
+    const cell = this.grid.get(key) ?? [];
+    cell.push(p);
+    this.grid.set(key, cell);
+    return p;
+  }
+
+  /** take a seeding plant's seeds and start its cycle again */
+  harvest(p: Plant): Seed[] {
+    if (p.phase !== 'seeding' || p.seeds === 0) return [];
+    const seeds = Array.from({ length: p.seeds }, () => this.offspring(p));
+    p.seeds = 0;
+    this.enter(p, 'resting');
+    return seeds;
+  }
+
+  update(dt: number): void {
+    // plants added this tick wait for the next one
+    const count = this.plants.length;
+    for (let i = 0; i < count; i++) {
+      const p = this.plants[i] as Plant;
+      const t = timings(p.genome);
+      const step = dt * p.boost;
+      p.boost = 1;
+      if (p.phase === 'growing') {
+        p.growth = Math.min(1, p.growth + step / (t.mature * (1 + p.crowding * 0.25)));
+        if (p.growth >= 1) this.enter(p, 'resting');
+        continue;
+      }
+      p.phaseTime += step;
+      if (p.phase === 'resting' && p.phaseTime > t.rest) this.enter(p, 'flowering');
+      else if (p.phase === 'flowering' && p.phaseTime > t.flower) {
+        this.enter(p, 'seeding');
+        p.seeds = 1 + Math.round(p.genome.seedCount * 4);
+        p.dropTimer = this.dropInterval(p);
+      } else if (p.phase === 'seeding') {
+        p.dropTimer -= step;
+        while (p.dropTimer <= 0 && p.seeds > 0) {
+          p.seeds--;
+          this.drop(p);
+          p.dropTimer += this.dropInterval(p);
+        }
+        if (p.phaseTime > t.seed) {
+          p.seeds = 0;
+          this.enter(p, 'resting');
+        }
+      }
+    }
+  }
+
+  /** plants whose centre is within `radius` of `pos` (radius at most one cell) */
+  *near(pos: Vector3, radius: number): Generator<Plant> {
+    const cx = Math.floor(pos.x / CELL);
+    const cy = Math.floor(pos.y / CELL);
+    const cz = Math.floor(pos.z / CELL);
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let z = cz - 1; z <= cz + 1; z++) {
+          for (const p of this.grid.get(`${x},${y},${z}`) ?? []) {
+            if (p.position.distanceTo(pos) <= radius) yield p;
+          }
+        }
+      }
+    }
+  }
+
+  private enter(p: Plant, phase: Phase): void {
+    p.phase = phase;
+    p.phaseTime = 0;
+  }
+
+  private dropInterval(p: Plant): number {
+    return timings(p.genome).seed / (2 + Math.round(p.genome.seedCount * 4));
+  }
+
+  /** scatter one seed somewhere within the plant's spread radius */
+  private drop(p: Plant): void {
+    const seed = this.offspring(p);
+    const dist = this.rng.range(p.footprint * 2, spreadRadius(p.genome));
+    const t1 = tangentOf(p.dir, _t1);
+    const t2 = _t2.crossVectors(p.dir, t1);
+    const a = this.rng.range(0, Math.PI * 2);
+    const r = this.planet.radius;
+    _d.copy(p.dir)
+      .addScaledVector(t1, (Math.cos(a) * dist) / r)
+      .addScaledVector(t2, (Math.sin(a) * dist) / r)
+      .normalize();
+    if (!this.rng.chance(GERMINATION)) return;
+    // a species thins itself out, leaving gaps for the player to fill
+    const pos = this.planet.surfacePoint(_d, _p);
+    let kin = 0;
+    for (const other of this.near(pos, KIN_RADIUS)) if (other.species === p.species) kin++;
+    if (kin >= MAX_KIN) return;
+    this.plant(seed, _d);
+  }
+
+  /** without a pollinator, seeds are near-copies of their parent */
+  private offspring(p: Plant): Seed {
+    return { species: p.species, genome: mutate(p.genome, this.rng) };
+  }
+}
+
+function cellKey(p: Vector3): string {
+  return `${Math.floor(p.x / CELL)},${Math.floor(p.y / CELL)},${Math.floor(p.z / CELL)}`;
+}
+
+const _p = new Vector3();
+const _d = new Vector3();
+const _t1 = new Vector3();
+const _t2 = new Vector3();

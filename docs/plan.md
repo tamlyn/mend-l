@@ -42,12 +42,12 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 ## The robot
 
 - A procedural low-poly robot: a boxy body on treads with a head on a neck. Expressive through animation, not detail.
-- WASD moves relative to the camera. Up is always the surface normal.
+- Tank controls: W/S drive forwards and back, A/D steer. Up is always the surface normal.
 - Mouse cursor stays free (no pointer lock). In the 3/4 view you point at things.
 
 ### Camera
 
-Fixed pitch at each zoom level, following the robot in its local tangent frame. Q/E or a right-drag rotates the yaw. The mouse wheel steps between levels, and some actions change the level automatically.
+Fixed pitch at each zoom level, following the robot in its local tangent frame. The camera is lazy: it only swings round behind the robot while it's driving, and lets the robot wander a little way from the centre of the frame before following. Q/E or a middle-drag rotates the yaw. The mouse wheel steps between levels, and some actions change the level automatically.
 
 - **Close**: for planting, harvesting, dusting and scanning.
 - **Walk**: the default 3/4 view.

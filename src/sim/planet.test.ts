@@ -26,4 +26,13 @@ describe('Planet', () => {
     const near = new Vector3(0, 0, 1);
     expect(planet.flatSpot(near, new Rng(5)).equals(planet.flatSpot(near, new Rng(5)))).toBe(true);
   });
+
+  it('raycasts onto the ground from above', () => {
+    const origin = new Vector3(0, 0, 200);
+    const hit = planet.raycast(origin, new Vector3(0, 0, -1));
+    expect(hit).not.toBeNull();
+    const r = hit!.length();
+    expect(Math.abs(r - planet.surfaceRadius(hit!.clone().normalize()))).toBeLessThan(0.01);
+    expect(planet.raycast(origin, new Vector3(0, 1, 0))).toBeNull();
+  });
 });

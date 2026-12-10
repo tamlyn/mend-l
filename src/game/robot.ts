@@ -33,6 +33,8 @@ export class Robot {
   readonly position = new Vector3();
   readonly up = new Vector3();
   moving = 0;
+  /** a world point the head turns to watch, or null to idle */
+  lookTarget: Vector3 | null = null;
 
   private readonly body = new Group();
   private readonly head = new Group();
@@ -101,10 +103,26 @@ export class Robot {
 
     this.body.position.y = BODY_CLEARANCE + Math.sin(this.t * 18) * 0.02 * this.moving;
     this.body.rotation.x = tilt;
-    this.head.rotation.y = Math.sin(this.t * 0.7) * 0.35 * (1 - this.moving) - this.turnRate * 0.06;
-    this.head.rotation.x = -0.15 + Math.sin(this.t * 0.45) * 0.08 * (1 - this.moving);
+    let yaw = Math.sin(this.t * 0.7) * 0.35 * (1 - this.moving) - this.turnRate * 0.06;
+    let pitch = -0.15 + Math.sin(this.t * 0.45) * 0.08 * (1 - this.moving);
+    if (this.lookTarget) {
+      this.object.updateMatrixWorld();
+      const local = this.object.worldToLocal(_v.copy(this.lookTarget));
+      local.y -= BODY_CLEARANCE + 1;
+      yaw = Math.max(-1.6, Math.min(1.6, Math.atan2(local.x, local.z)));
+      pitch = Math.max(-0.4, Math.min(0.7, -Math.atan2(local.y, Math.hypot(local.x, local.z))));
+    }
+    const ease = dt === 0 ? 1 : Math.min(1, dt * 8);
+    this.head.rotation.y += (yaw - this.head.rotation.y) * ease;
+    this.head.rotation.x += (pitch - this.head.rotation.x) * ease;
     this.antenna.rotation.z = sway;
     this.antenna.rotation.x = -tilt * 3;
+  }
+
+  /** world position of the head, where the grow beam comes from */
+  headPosition(out: Vector3): Vector3 {
+    this.head.updateWorldMatrix(true, false);
+    return out.setFromMatrixPosition(this.head.matrixWorld);
   }
 
   private build(): void {

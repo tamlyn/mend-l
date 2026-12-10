@@ -50,12 +50,25 @@ async function main(): Promise<void> {
   if (error) throw new Error(`game reported an error: ${error}`);
   await page.evaluate(async (n) => window.__garden.settle(n), Number(settle));
 
-  // --keys "KeyW:2000,KeyD:500" holds each key in turn for that many ms
+  // --keys "KeyW:2000,move:800:450,Mouse0:100,wait:500" holds each key or
+  // mouse button in turn for that many ms; move points the mouse at a pixel
   for (const step of keys?.split(',') ?? []) {
-    const [code = '', ms = '500'] = step.split(':');
-    await page.keyboard.down(code);
-    await page.waitForTimeout(Number(ms));
-    await page.keyboard.up(code);
+    const [code = '', a = '500', b = '0'] = step.split(':');
+    if (code === 'move') {
+      await page.mouse.move(Number(a), Number(b));
+      await page.waitForTimeout(50);
+    } else if (code === 'wait') {
+      await page.waitForTimeout(Number(a));
+    } else if (code.startsWith('Mouse')) {
+      const button = (['left', 'middle', 'right'] as const)[Number(code.slice(5))] ?? 'left';
+      await page.mouse.down({ button });
+      await page.waitForTimeout(Number(a));
+      await page.mouse.up({ button });
+    } else {
+      await page.keyboard.down(code);
+      await page.waitForTimeout(Number(a));
+      await page.keyboard.up(code);
+    }
   }
 
   mkdirSync(dirname(out), { recursive: true });

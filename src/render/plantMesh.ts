@@ -10,7 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { Rng, hashString, mix32 } from '../core/Seed';
-import { bodyPlan, type BodyPlan, type Genome } from '../sim/genome';
+import { bodyPlan, heightFromTrait, type BodyPlan, type Genome } from '../sim/genome';
 
 /** which instance colour a triangle takes */
 export const enum Role {
@@ -74,7 +74,7 @@ export function buildPlant(shape: Shape): PlantGeometry {
 
 /** in metres */
 export function matureHeight(shape: Shape): number {
-  return 0.6 + shape.height * 4.4;
+  return heightFromTrait(shape.height);
 }
 
 type PlanBuilder = (s: Shape, H: number, b: PartBuilder, sites: FlowerSite[], rng: Rng) => void;

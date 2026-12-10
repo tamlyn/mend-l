@@ -62,7 +62,7 @@ function createMaterial(): MeshStandardNodeMaterial {
 let material: MeshStandardNodeMaterial | null = null;
 
 /** All the plants that share one shape. Grows its buffers as plants are added. */
-class PlantBatch {
+export class PlantBatch {
   private body: InstancedMesh;
   private flowers: InstancedMesh;
   private capacity = 0;
@@ -78,23 +78,34 @@ class PlantBatch {
     this.grow(16);
   }
 
-  add(matrix: Matrix4, colours: PlantColours, flowering: boolean): void {
+  /** reserves a slot, hidden until the first update */
+  add(colours: PlantColours): number {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
     const i = this.count++;
-    this.body.setMatrixAt(i, matrix);
-    this.flowers.setMatrixAt(i, flowering ? matrix : ZERO);
+    this.set(i, 'iFoliage', colours.foliage.toArray());
+    this.set(i, 'iAccent', colours.accent.toArray());
+    this.set(i, 'iPetal', [...colours.petal.toArray(), colours.glow]);
     for (const mesh of [this.body, this.flowers]) {
-      const geo = mesh.geometry;
-      const set = (name: string, values: number[]): void => {
-        const attr = geo.getAttribute(name) as InstancedBufferAttribute;
-        attr.array.set(values, i * attr.itemSize);
-        attr.needsUpdate = true;
-      };
-      set('iFoliage', colours.foliage.toArray());
-      set('iAccent', colours.accent.toArray());
-      set('iPetal', [...colours.petal.toArray(), colours.glow]);
+      mesh.setMatrixAt(i, ZERO);
       mesh.count = this.count;
       mesh.instanceMatrix.needsUpdate = true;
+    }
+    return i;
+  }
+
+  update(i: number, matrix: Matrix4, flowers: FlowerState, colours: PlantColours): void {
+    this.body.setMatrixAt(i, matrix);
+    this.flowers.setMatrixAt(i, flowers === 'none' ? ZERO : matrix);
+    const petal = flowers === 'seed' ? SEED_COLOUR : colours.petal;
+    this.set(i, 'iPetal', [...petal.toArray(), flowers === 'seed' ? 0.6 : colours.glow]);
+    this.body.instanceMatrix.needsUpdate = this.flowers.instanceMatrix.needsUpdate = true;
+  }
+
+  private set(i: number, name: string, values: number[]): void {
+    for (const mesh of [this.body, this.flowers]) {
+      const attr = mesh.geometry.getAttribute(name) as InstancedBufferAttribute;
+      attr.array.set(values, i * attr.itemSize);
+      attr.needsUpdate = true;
     }
   }
 
@@ -134,20 +145,33 @@ class PlantBatch {
   }
 }
 
+export type FlowerState = 'none' | 'flower' | 'seed';
+
+export interface PlantHandle {
+  readonly batch: PlantBatch;
+  readonly slot: number;
+  readonly colours: PlantColours;
+}
+
 /** Draws plants, sharing a mesh between all plants with the same rounded shape. */
 export class PlantRenderer {
   private readonly batches = new Map<string, PlantBatch>();
 
   constructor(private readonly parent: Object3D) {}
 
-  add(genome: Genome, matrix: Matrix4, flowering = true): void {
+  add(genome: Genome): PlantHandle {
     const key = shapeKey(shapeOf(genome));
     let batch = this.batches.get(key);
     if (!batch) {
       batch = new PlantBatch(buildPlant(shapeOf(genome)), this.parent);
       this.batches.set(key, batch);
     }
-    batch.add(matrix, plantColours(genome), flowering);
+    const colours = plantColours(genome);
+    return { batch, slot: batch.add(colours), colours };
+  }
+
+  update(h: PlantHandle, matrix: Matrix4, flowers: FlowerState): void {
+    h.batch.update(h.slot, matrix, flowers, h.colours);
   }
 
   get meshCount(): number {
@@ -155,4 +179,6 @@ export class PlantRenderer {
   }
 }
 
+/** seed heads replace the petals once a plant has gone to seed */
+const SEED_COLOUR = new Color('#f4e6c0');
 const ZERO = new Matrix4().makeScale(0, 0, 0);

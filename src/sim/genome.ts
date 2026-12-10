@@ -34,6 +34,11 @@ export function bodyPlan(g: Genome): BodyPlan {
   return BODY_PLANS[Math.min(BODY_PLANS.length - 1, Math.floor(g.form * BODY_PLANS.length))] as BodyPlan;
 }
 
+/** mature height in metres for a height trait */
+export function heightFromTrait(height: number): number {
+  return 0.6 + height * 4.4;
+}
+
 export function randomGenome(rng: Rng): Genome {
   const g = {} as Record<Trait, number>;
   for (const t of TRAITS) g[t] = rng.float();
