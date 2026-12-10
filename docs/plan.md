@@ -146,6 +146,15 @@ Each milestone ends with something playable and a screenshot compared against th
 7. **Animals**: pollinators, then seed carriers, with their arrival conditions.
 8. **Finish**: save and load, a headless balancing script, the win state, tuning.
 
+## Feedback to address
+
+From playing milestone 3:
+
+- Plants are too small. Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
+- Plants spread a bit too fast by themselves, and the grow beam isn't fast enough.
+- Even dense planting looks barren. More species at different canopy layers (ground cover, shrubs, trees) should help.
+- Growth is a uniform scale-up. Plants should sprout and grow like real plants: a shoot first, then leaves and branches, then flowers.
+
 ## Ideas for later
 
 - **More planets** with different conditions: gravity (jump height, plant height), poor soil that plants must improve, light, temperature, water. Plants adapted to one planet struggle on another, so breeding for the destination matters.
