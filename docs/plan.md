@@ -26,7 +26,7 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 - three.js `WebGPURenderer` with TSL, TypeScript strict, Vite, Vitest. Desktop Chrome, mouse and keyboard. Same stack as `explore-and-survive`.
 - Everything procedural. No model or texture assets.
 - **No physics engine.** The ground is a height function on the sphere, so walking means radial gravity plus a height lookup. Rapier would be overkill.
-- **The simulation is separate from rendering.** The ecosystem (plants, genetics, animals, comets, score) is plain TypeScript with no three.js imports, running on a fixed tick. That makes it unit-testable and lets a headless script run the planet for hours of game time in seconds, which we'll need for balancing.
+- **The simulation is separate from rendering.** The ecosystem (plants, genetics, animals, comets, score) is plain TypeScript running on a fixed tick. It uses three.js maths classes like `Vector3` but nothing from the renderer. That makes it unit-testable and lets a headless script run the planet for hours of game time in seconds, which we'll need for balancing.
 - Deterministic from a seed (`?seed=N`) for reproducible screenshots and bugs.
 - Code to bring over from `explore-and-survive` (MIT): `Input`, `Spring`, `Seed`/`NoiseJS`, the Playwright screenshot tool, and `docs/THREE-NOTES.md` with its API gotchas. Its rendering and vegetation code targets a realistic look and doesn't suit flat-shaded low-poly, so we start that fresh.
 

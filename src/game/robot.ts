@@ -1,0 +1,207 @@
+import {
+  BoxGeometry,
+  CapsuleGeometry,
+  Color,
+  CylinderGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  SphereGeometry,
+  Vector3,
+  type BufferGeometry,
+} from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { stepSpring, type Spring } from '../core/Spring';
+import { tangentOf, type Planet } from '../sim/planet';
+
+const SPEED = 4;
+const TURN_RATE = 5;
+const BODY_CLEARANCE = 0.55;
+
+/**
+ * The player's robot: a little tracked gardener. Moves along the sphere by
+ * stepping its direction from the planet's centre and carrying its heading
+ * with it.
+ */
+export class Robot {
+  readonly object = new Group();
+  /** unit vector from the planet's centre */
+  readonly dir: Vector3;
+  /** unit tangent the robot faces */
+  readonly heading = new Vector3();
+  readonly position = new Vector3();
+  readonly up = new Vector3();
+  moving = 0;
+
+  private readonly body = new Group();
+  private readonly head = new Group();
+  private readonly antenna = new Group();
+  private readonly antennaSway: Spring = { x: 0, v: 0 };
+  private readonly tilt: Spring = { x: 0, v: 0 };
+  private turnRate = 0;
+  private t = 0;
+
+  constructor(
+    private readonly planet: Planet,
+    start: Vector3,
+  ) {
+    this.dir = start.clone().normalize();
+    tangentOf(this.dir, this.heading);
+    this.build();
+    this.place(0);
+  }
+
+  /** @param want desired direction of travel in the tangent plane, length 0–1 */
+  update(dt: number, want: Vector3): void {
+    this.t += dt;
+    const strength = Math.min(1, want.length());
+    let speed = 0;
+    this.turnRate = 0;
+    if (strength > 0.01) {
+      const target = _v.copy(want).normalize();
+      const angle = Math.atan2(_c.crossVectors(this.heading, target).dot(this.dir), this.heading.dot(target));
+      const step = Math.sign(angle) * Math.min(Math.abs(angle), TURN_RATE * dt);
+      this.heading.applyAxisAngle(this.dir, step);
+      this.turnRate = step / dt;
+      // tracks turn on the spot before driving off in a new direction
+      speed = SPEED * strength * Math.max(0, Math.cos(angle));
+    }
+
+    if (speed > 0) {
+      this.dir.addScaledVector(this.heading, (speed * dt) / this.planet.surfaceRadius(this.dir)).normalize();
+      this.collide();
+      this.heading.addScaledVector(this.dir, -this.heading.dot(this.dir)).normalize();
+    }
+    this.moving += ((speed / SPEED) - this.moving) * Math.min(1, dt * 8);
+    this.place(dt);
+  }
+
+  private collide(): void {
+    const r = this.planet.radius;
+    for (const rock of this.planet.rocks) {
+      const minDist = (rock.radius + 0.5) / r;
+      const d = this.dir.distanceTo(rock.dir);
+      if (d < minDist && d > 1e-6) {
+        const away = _v.subVectors(this.dir, rock.dir).normalize();
+        this.dir.copy(rock.dir).addScaledVector(away, minDist).normalize();
+      }
+    }
+  }
+
+  private place(dt: number): void {
+    const normal = this.planet.surfaceNormal(this.dir, _n);
+    const targetUp = _v.copy(this.dir).lerp(normal, 0.6).normalize();
+    if (dt === 0) this.up.copy(targetUp);
+    else this.up.lerp(targetUp, Math.min(1, dt * 10)).normalize();
+
+    this.planet.surfacePoint(this.dir, this.position);
+    const forward = _f.copy(this.heading).addScaledVector(this.up, -this.heading.dot(this.up)).normalize();
+    const right = _c.crossVectors(this.up, forward);
+    this.object.position.copy(this.position);
+    this.object.quaternion.setFromRotationMatrix(_m.makeBasis(right, this.up, forward));
+
+    const sway = follow(this.antennaSway, -this.turnRate * 0.08, 140, 5, dt);
+    const tilt = follow(this.tilt, this.moving * 0.1, 80, 9, dt);
+
+    this.body.position.y = BODY_CLEARANCE + Math.sin(this.t * 18) * 0.02 * this.moving;
+    this.body.rotation.x = tilt;
+    this.head.rotation.y = Math.sin(this.t * 0.7) * 0.35 * (1 - this.moving) - this.turnRate * 0.06;
+    this.head.rotation.x = -0.15 + Math.sin(this.t * 0.45) * 0.08 * (1 - this.moving);
+    this.antenna.rotation.z = sway;
+    this.antenna.rotation.x = -tilt * 3;
+  }
+
+  private build(): void {
+    const paint = mat('#e0a23c', 0.55);
+    const trim = mat('#5a4a5e', 0.8);
+    const dark = mat('#2c2632', 0.9);
+    const glass = mat('#6ee8e0', 0.2, '#3cc8c0', 0.6);
+    const visor = mat('#0d1a20', 0.15);
+    const eye = mat('#9ffcff', 0.3, '#7ff8ff', 3);
+    const tip = mat('#ff7ab8', 0.4, '#ff5aa8', 3);
+
+    for (const side of [-1, 1]) {
+      const tread = part(new BoxGeometry(0.28, 0.42, 1.05), dark, side * 0.42, 0.24, 0);
+      flatten(tread);
+      this.object.add(tread);
+      for (const z of [-0.35, 0, 0.35]) {
+        const wheel = part(new CylinderGeometry(0.15, 0.15, 0.3, 8), trim, side * 0.42, 0.22, z);
+        wheel.rotation.z = Math.PI / 2;
+        this.object.add(wheel);
+      }
+    }
+
+    this.object.add(this.body);
+    this.body.add(part(new BoxGeometry(0.72, 0.55, 0.78), paint, 0, 0.28, 0));
+    this.body.add(part(new BoxGeometry(0.76, 0.08, 0.82), trim, 0, 0.02, 0));
+    const canister = part(new CapsuleGeometry(0.16, 0.32, 3, 8), glass, 0, 0.55, -0.38);
+    this.body.add(canister);
+    this.body.add(part(new CylinderGeometry(0.19, 0.19, 0.06, 8), trim, 0, 0.8, -0.38));
+
+    this.body.add(part(new CylinderGeometry(0.06, 0.08, 0.38, 6), trim, 0, 0.72, 0.1));
+    this.head.position.set(0, 0.95, 0.12);
+    this.body.add(this.head);
+    this.head.add(part(new BoxGeometry(0.62, 0.34, 0.4), paint, 0, 0.05, 0));
+    this.head.add(part(new BoxGeometry(0.5, 0.2, 0.06), visor, 0, 0.06, 0.2));
+    for (const x of [-0.12, 0.12]) {
+      this.head.add(part(new SphereGeometry(0.055, 8, 6), eye, x, 0.06, 0.22));
+    }
+
+    this.antenna.position.set(0.2, 0.22, -0.08);
+    this.head.add(this.antenna);
+    this.antenna.add(part(new CylinderGeometry(0.012, 0.018, 0.42, 4), trim, 0, 0.21, 0));
+    this.antenna.add(part(new SphereGeometry(0.045, 8, 6), tip, 0, 0.44, 0));
+
+    this.object.traverse((o) => {
+      if (o instanceof Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  }
+}
+
+interface Follower extends Spring {
+  target?: number;
+}
+
+/** springy value chasing `target`; returns the current value */
+function follow(s: Follower, target: number, k: number, c: number, dt: number): number {
+  // the spring rests at 0, so track the offset from the target
+  s.x += (s.target ?? target) - target;
+  s.target = target;
+  stepSpring(s, k, c, dt);
+  return target + s.x;
+}
+
+function mat(colour: string, roughness: number, emissive?: string, emissiveIntensity = 0): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ color: new Color(colour), roughness, flatShading: true });
+  if (emissive) {
+    m.emissive = new Color(emissive);
+    m.emissiveIntensity = emissiveIntensity;
+  }
+  return m;
+}
+
+function part(geo: BufferGeometry, material: MeshStandardNodeMaterial, x: number, y: number, z: number): Mesh {
+  const m = new Mesh(geo, material);
+  m.position.set(x, y, z);
+  return m;
+}
+
+/** squash a tread box's top edge so it reads as a track rather than a brick */
+function flatten(tread: Mesh): void {
+  const pos = tread.geometry.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (y < 0) pos.setZ(i, z * 0.82);
+  }
+  tread.geometry.computeVertexNormals();
+}
+
+const _v = new Vector3();
+const _c = new Vector3();
+const _n = new Vector3();
+const _f = new Vector3();
+const _m = new Matrix4();

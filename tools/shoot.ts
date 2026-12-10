@@ -1,0 +1,70 @@
+/**
+ * Boots the game in a WebGPU-capable headless Chromium, waits for it to be
+ * ready and saves a screenshot. Any unrecognised --flag is passed through as
+ * a URL parameter.
+ *
+ *   npx tsx tools/shoot.ts --out shots/walk.png --zoom walk --tod 0.4 --keys KeyW:2000
+ */
+
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { launchWebGPU } from './launch';
+
+const BASE = process.env['GARDEN_URL'] ?? 'http://localhost:5180';
+
+function parseArgs(argv: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (!a.startsWith('--')) continue;
+    const next = argv[i + 1];
+    if (next !== undefined && !next.startsWith('--')) {
+      out[a.slice(2)] = next;
+      i++;
+    } else out[a.slice(2)] = '1';
+  }
+  return out;
+}
+
+async function main(): Promise<void> {
+  const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, ...rest } = parseArgs(
+    process.argv.slice(2),
+  );
+  const q = new URLSearchParams({ freeze: '1', ...rest });
+  const url = `${BASE}/?${q.toString()}`;
+  console.log(`[shoot] ${url} → ${out}`);
+
+  const { browser } = await launchWebGPU();
+  const page = await browser.newPage({ viewport: { width: Number(w), height: Number(h) }, deviceScaleFactor: 1 });
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') console.log(`[page:${m.type()}] ${m.text()}`);
+  });
+  page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__garden && (window.__garden.ready || window.__garden.error !== null), undefined, {
+    timeout: 60000,
+    polling: 100,
+  });
+  const error = await page.evaluate(() => window.__garden.error);
+  if (error) throw new Error(`game reported an error: ${error}`);
+  await page.evaluate(async (n) => window.__garden.settle(n), Number(settle));
+
+  // --keys "KeyW:2000,KeyD:500" holds each key in turn for that many ms
+  for (const step of keys?.split(',') ?? []) {
+    const [code = '', ms = '500'] = step.split(':');
+    await page.keyboard.down(code);
+    await page.waitForTimeout(Number(ms));
+    await page.keyboard.up(code);
+  }
+
+  mkdirSync(dirname(out), { recursive: true });
+  await page.screenshot({ path: out });
+  console.log(`[stats] ${await page.evaluate(() => JSON.stringify(window.__garden.stats))}`);
+  await browser.close();
+}
+
+main().catch((e: unknown) => {
+  console.error('[shoot] FAILED:', e instanceof Error ? e.message : e);
+  process.exit(1);
+});
