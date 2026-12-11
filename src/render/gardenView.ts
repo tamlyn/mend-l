@@ -12,14 +12,17 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { mix32 } from '../core/Seed';
 import type { Garden, Plant } from '../sim/garden';
-import { PlantRenderer, type FlowerState, type PlantHandle } from './plants';
+import { PlantRenderer, type PlantHandle } from './plants';
 
-/** a seedling's size relative to the mature plant */
-const SEEDLING_SCALE = 0.3;
+/** seconds for a plant's flowers to open */
+const BLOOM_TIME = 4;
 
-/** fraction of a plant's mature size at a growth level, easing out */
-export function plantScale(growth: number): number {
-  return SEEDLING_SCALE + (1 - SEEDLING_SCALE) * (1 - (1 - growth) * (1 - growth));
+/**
+ * Roughly how much of its mature size a plant shows at a growth level, for
+ * picking and aiming. Plants grow part by part, so this is only a guide.
+ */
+export function grownFraction(growth: number): number {
+  return 0.1 + 0.9 * growth;
 }
 
 /**
@@ -35,30 +38,25 @@ export class GardenView {
     for (const p of garden.plants) {
       let entry = this.drawn.get(p.id);
       if (!entry) {
-        entry = { handle: this.renderer.add(p.genome), key: '' };
+        entry = { handle: this.renderer.add(p.genome, plantMatrix(p, _m)), key: '' };
         this.drawn.set(p.id, entry);
       }
-      const scale = Math.round(plantScale(p.growth) * 200) / 200;
-      const flowers = flowerState(p);
-      const key = `${scale}:${flowers}`;
+      const growth = Math.round(p.growth * 500) / 500;
+      const seeded = p.phase === 'seeding' && p.seeds > 0;
+      const bloom = seeded ? 1 : p.phase === 'flowering' ? Math.round(Math.min(1, p.phaseTime / BLOOM_TIME) * 20) / 20 : 0;
+      const key = `${growth}:${bloom}:${seeded}`;
       if (key === entry.key) continue;
       entry.key = key;
-      this.renderer.update(entry.handle, plantMatrix(p, scale, _m), flowers);
+      this.renderer.update(entry.handle, growth, bloom, seeded);
     }
   }
 }
 
-function flowerState(p: Plant): FlowerState {
-  if (p.phase === 'flowering') return 'flower';
-  if (p.phase === 'seeding' && p.seeds > 0) return 'seed';
-  return 'none';
-}
-
 /** places a plant's mesh, with a per-plant spin and size wobble */
-export function plantMatrix(p: Plant, scale: number, out: Matrix4): Matrix4 {
+export function plantMatrix(p: Plant, out: Matrix4): Matrix4 {
   const h = mix32(p.id + 1);
   const yaw = (h / 4294967296) * Math.PI * 2;
-  const size = scale * (0.9 + ((h >>> 8) % 1000) / 5000);
+  const size = 0.9 + ((h >>> 8) % 1000) / 5000;
   _q.setFromUnitVectors(_y, p.dir).multiply(_spin.setFromAxisAngle(_y, yaw));
   // sink a little so the base never floats over a facet edge
   _v.copy(p.position).addScaledVector(p.dir, -0.08);
@@ -67,7 +65,7 @@ export function plantMatrix(p: Plant, scale: number, out: Matrix4): Matrix4 {
 
 /** where a plant's centre of mass is, for aiming the beam and picking */
 export function plantCenter(p: Plant, out: Vector3): Vector3 {
-  return out.copy(p.position).addScaledVector(p.dir, p.height * plantScale(p.growth) * 0.5);
+  return out.copy(p.position).addScaledVector(p.dir, p.height * grownFraction(p.growth) * 0.5);
 }
 
 /** Ground marker under the cursor, sized to whatever it's pointing at. */

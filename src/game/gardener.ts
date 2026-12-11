@@ -1,6 +1,6 @@
 import { Color, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import type { Input } from '../core/input';
-import { CursorRing, GrowBeam, plantCenter, plantScale } from '../render/gardenView';
+import { CursorRing, GrowBeam, grownFraction, plantCenter } from '../render/gardenView';
 import { plantColors } from '../render/plants';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
@@ -120,7 +120,7 @@ export class Gardener {
     const reachable = p.position.distanceTo(this.robot.position) < REACH;
     const harvestable = p.phase === 'seeding' && p.seeds > 0;
     const flowering = p.phase === 'flowering';
-    const radius = Math.max(0.5, p.footprint * plantScale(p.growth));
+    const radius = Math.max(0.5, p.footprint * grownFraction(p.growth));
     const color = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
     this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
@@ -220,7 +220,7 @@ export class Gardener {
     let bestScore = Infinity;
     for (const p of this.garden.plants) {
       if (p.position.distanceToSquared(this.robot.position) > 60 * 60) continue;
-      const scale = plantScale(p.growth);
+      const scale = grownFraction(p.growth);
       const top = _b.copy(p.position).addScaledVector(p.dir, p.height * scale);
       const along = _e;
       const d2 = ray.distanceSqToSegment(p.position, top, along);

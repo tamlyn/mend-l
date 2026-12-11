@@ -20,7 +20,7 @@ import type { Plant } from '../sim/garden';
 import type { Planet } from '../sim/planet';
 import { plantColors } from './plants';
 import { plantGeometry } from './plantMesh';
-import { plantMatrix, plantScale } from './gardenView';
+import { plantMatrix } from './gardenView';
 
 /** how far out, in metres, a moth starts dropping onto the flower it's heading for */
 const LANDING = 3;
@@ -138,7 +138,7 @@ function flowerSite(p: Plant, id: number, out: Vector3): Vector3 {
   const sites = plantGeometry(p.genome).sites;
   const site = sites[id % sites.length];
   if (!site) return out.copy(p.position).addScaledVector(p.dir, p.height);
-  return out.copy(site).applyMatrix4(plantMatrix(p, plantScale(p.growth), _pm)).addScaledVector(p.dir, 0.08);
+  return out.copy(site).applyMatrix4(plantMatrix(p, _pm)).addScaledVector(p.dir, 0.08);
 }
 
 const pollenColors = new WeakMap<Genome, Color>();

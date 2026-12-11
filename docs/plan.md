@@ -100,7 +100,8 @@ Seed → sprout → juvenile → mature → flowering → seeding, then back to 
 Thousands of plants that each look unique would be expensive. The trade-off:
 
 - Shape traits are rounded to a few levels each. Plants with the same rounded shape share one generated mesh, drawn as an `InstancedMesh`.
-- Colour, glow and growth-stage scale are set per instance, so colours stay continuous even though shapes are shared.
+- Colour, glow and growth are set per instance, so colours stay continuous even though shapes are shared.
+- Plants grow part by part. The generators emit parts in growth order, and each vertex records where its part joins the plant and the slice of growth over which it swells out. The vertex shader grows the parts from the plant's growth, so a plant starts as a seed, puts up a shoot, then adds leaves and branches one at a time. Flowers open the same way on their own clock when the plant flowers.
 - Meshes are generated lazily and cached.
 - Budget: about 4,000 plants for the first version.
 
@@ -154,8 +155,7 @@ All eight milestones of the first version are done: world, plants, gardening, co
 
 ## Feedback to address
 
-- **Growth needs attention.** It's still a uniform scale-up from a 30% miniature. Plants should start as a seed and grow leaf by leaf: a shoot first, then leaves and branches one at a time, then flowers. This probably means the generators emit parts in growth order, so a plant's growth picks how many parts are drawn and how big the newest is, rather than scaling the whole mesh.
-- **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Goes with the growth work, since both are about parts of a plant having their own timing.
+- **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Plant parts already carry their own growth timing in the mesh, and flowers open on a separate per-instance clock, so seed heads could ripen the same way.
 - **Plants are too small.** Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
 - **Even dense planting looks barren.** More species at different canopy layers (ground cover, shrubs, trees) should help.
 - **Hand pollination and hybridising is hard to make sense of.** It could be really cool, but it's easy to ignore at the moment. Maybe it becomes a mechanic for later stages (a later planet, or once moths show what crossing does) instead of being there from the start.

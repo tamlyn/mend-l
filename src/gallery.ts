@@ -1,7 +1,9 @@
 /**
  * Debug page: a grid of plants for judging the generators by eye. With
  * `?crosses=1`, each row is a compatible catalogue pair with a brood of
- * their hybrids between them.
+ * their hybrids between them. With `?stages=1`, each row is a catalogue
+ * species growing from seed to flower. `?growth=` sets how grown the
+ * other views are.
  */
 import { CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu';
@@ -61,7 +63,11 @@ async function boot(): Promise<void> {
     const plants = new PlantRenderer(garden);
     const rng = new Rng(seed);
     const rows: Genome[][] = [CATALOGUE.map((c) => c.genome)];
-    if (params.get('crosses') === '1') {
+    const stages = params.get('stages') === '1';
+    if (stages) {
+      rows.length = 0;
+      for (const { genome } of CATALOGUE) rows.push(Array.from({ length: PER_ROW }, () => genome));
+    } else if (params.get('crosses') === '1') {
       for (const { genome: a } of CATALOGUE) {
         for (const { genome: b } of CATALOGUE) {
           if (a === b || !compatible(a, b)) continue;
@@ -80,7 +86,9 @@ async function boot(): Promise<void> {
       row.forEach((g, i) => {
         const pos = new Vector3((i - (row.length - 1) / 2) * SPACING, 0, (2 - r) * SPACING);
         m.compose(pos, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rng.range(0, 6.28)), new Vector3(1, 1, 1));
-        plants.update(plants.add(g), m, 'flower');
+        // the last stage of a growing row is in flower
+        const growth = stages ? i / (row.length - 2) : Number(params.get('growth') ?? 1);
+        plants.update(plants.add(g, m), Math.min(1, growth), growth > 1 || (!stages && growth >= 1) ? 1 : 0, false);
       });
     });
     console.log(`seed ${seed}: ${plants.meshCount} distinct meshes`);

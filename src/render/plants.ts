@@ -3,12 +3,15 @@ import {
   Color,
   DoubleSide,
   InstancedBufferAttribute,
-  InstancedMesh,
-  Matrix4,
+  InstancedBufferGeometry,
+  Mesh,
+  Quaternion,
+  Vector3,
+  type Matrix4,
   type Object3D,
 } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, luminance, mix, select, vec3 } from 'three/tsl';
+import { attribute, cross, luminance, mix, positionGeometry, saturate, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessLevel } from './world';
@@ -31,23 +34,28 @@ export function plantColors(g: Genome): PlantColors {
 }
 
 /**
- * Per-instance colours, kept few because WebGPU allows only eight vertex
- * buffers. Glow rides in the fourth channel: the genome's glow on the
- * foliage, and on the petals whatever the flower or seed head shows.
+ * Per-instance data, kept in few buffers because WebGPU allows only eight
+ * vertex buffers. Plants are placed in the shader rather than by an
+ * InstancedMesh, so that parts can grow in the plant's own frame first.
+ *
+ * - iPlace: position, and size in the w channel
+ * - iTurn: orientation quaternion
+ * - iFoliage: colour, and the genome's glow in w
+ * - iAccent: colour, and in w how grown the plant is, or for the flowers mesh how open
+ * - iPetal: colour, and in w whatever glow the flower or seed head shows
  */
-const INSTANCE_ATTRIBUTES = [
-  ['iFoliage', 4],
-  ['iAccent', 3],
-  ['iPetal', 4],
-] as const;
+const INSTANCE_ATTRIBUTES = ['iPlace', 'iTurn', 'iFoliage', 'iAccent', 'iPetal'] as const;
+type InstanceAttribute = (typeof INSTANCE_ATTRIBUTES)[number];
+const VERTEX_ATTRIBUTES = ['position', 'normal', 'anchor', 'part'] as const;
 
 /** one material for every plant; colours come from per-instance attributes */
 function createMaterial(): MeshStandardNodeMaterial {
-  const part = attribute<'vec2'>('part', 'vec2');
+  const part = attribute<'vec4'>('part', 'vec4');
   const role = part.x;
   const foliageGlowing = attribute<'vec4'>('iFoliage', 'vec4');
   const foliage = foliageGlowing.xyz;
-  const accent = attribute<'vec3'>('iAccent', 'vec3');
+  const accentGrowth = attribute<'vec4'>('iAccent', 'vec4');
+  const accent = accentGrowth.xyz;
   const petal = attribute<'vec4'>('iPetal', 'vec4');
   // stems are a dark, greyed take on the foliage
   const stem = mix(foliage, vec3(luminance(foliage)), 0.5).mul(0.5);
@@ -58,6 +66,19 @@ function createMaterial(): MeshStandardNodeMaterial {
   );
   const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
   mat.colorNode = base.mul(part.y);
+
+  // Each part swells out from where it joins the plant over its own slice of
+  // the plant's growth, easing out. A part whose end comes before its start
+  // shrinks instead.
+  const t = saturate(accentGrowth.w.sub(part.z).div(part.w.sub(part.z)));
+  const anchor = attribute<'vec3'>('anchor', 'vec3');
+  const grown = mix(anchor, positionGeometry, t.mul(t.oneMinus().add(1)));
+  const place = attribute<'vec4'>('iPlace', 'vec4');
+  const turn = attribute<'vec4'>('iTurn', 'vec4');
+  const v = grown.mul(place.w);
+  const rotated = v.add(cross(turn.xyz, cross(turn.xyz, v).add(v.mul(turn.w))).mul(2));
+  mat.positionNode = rotated.add(place.xyz);
+
   // Bioluminescence: a glowing species' flowers and accents brighten at night,
   // more so the wilder the planet, and its foliage joins in. Petals also carry
   // their own daytime glow, which lets seed heads stand out on any species.
@@ -77,8 +98,8 @@ let material: MeshStandardNodeMaterial | null = null;
 
 /** All the plants that share one shape. Grows its buffers as plants are added. */
 export class PlantBatch {
-  private body: InstancedMesh;
-  private flowers: InstancedMesh;
+  private body: Mesh<InstancedBufferGeometry>;
+  private flowers: Mesh<InstancedBufferGeometry>;
   private capacity = 0;
   private count = 0;
 
@@ -87,40 +108,36 @@ export class PlantBatch {
     private readonly parent: Object3D,
   ) {
     material ??= createMaterial();
-    this.body = new InstancedMesh(template.body, material, 0);
-    this.flowers = new InstancedMesh(template.flowers, material, 0);
-    this.grow(16);
+    this.body = this.resized(null, template.body, 16);
+    this.flowers = this.resized(null, template.flowers, 16);
+    this.parent.add(this.body, this.flowers);
+    this.capacity = 16;
   }
 
-  /** reserves a slot, hidden until the first update */
-  add(colors: PlantColors): number {
+  add(matrix: Matrix4, colors: PlantColors): number {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
     const i = this.count++;
-    this.set(i, 'iFoliage', [...colors.foliage.toArray(), colors.glow]);
-    this.set(i, 'iAccent', colors.accent.toArray());
-    this.set(i, 'iPetal', [...colors.petal.toArray(), colors.glow]);
+    matrix.decompose(_p, _q, _s);
     for (const mesh of [this.body, this.flowers]) {
-      mesh.setMatrixAt(i, ZERO);
-      mesh.count = this.count;
-      mesh.instanceMatrix.needsUpdate = true;
+      set(mesh, i, 'iPlace', [_p.x, _p.y, _p.z, _s.x]);
+      set(mesh, i, 'iTurn', [_q.x, _q.y, _q.z, _q.w]);
+      set(mesh, i, 'iFoliage', [...colors.foliage.toArray(), colors.glow]);
+      set(mesh, i, 'iAccent', [...colors.accent.toArray(), 0]);
+      set(mesh, i, 'iPetal', [...colors.petal.toArray(), colors.glow]);
+      mesh.geometry.instanceCount = this.count;
     }
     return i;
   }
 
-  update(i: number, matrix: Matrix4, flowers: FlowerState, colors: PlantColors): void {
-    this.body.setMatrixAt(i, matrix);
-    this.flowers.setMatrixAt(i, flowers === 'none' ? ZERO : matrix);
-    const petal = flowers === 'seed' ? SEED_COLOR : colors.petal;
-    this.set(i, 'iPetal', [...petal.toArray(), flowers === 'seed' ? 0.6 : colors.glow]);
-    this.body.instanceMatrix.needsUpdate = this.flowers.instanceMatrix.needsUpdate = true;
-  }
-
-  private set(i: number, name: string, values: number[]): void {
-    for (const mesh of [this.body, this.flowers]) {
-      const attr = mesh.geometry.getAttribute(name) as InstancedBufferAttribute;
-      attr.array.set(values, i * attr.itemSize);
-      attr.needsUpdate = true;
-    }
+  /**
+   * @param growth from 0 as a seed to 1 when mature
+   * @param bloom how open its flowers or seed head are, from 0 to 1
+   */
+  update(i: number, growth: number, bloom: number, seeded: boolean, colors: PlantColors): void {
+    set(this.body, i, 'iAccent', [...colors.accent.toArray(), growth]);
+    set(this.flowers, i, 'iAccent', [...colors.accent.toArray(), bloom]);
+    const petal = seeded ? SEED_COLOR : colors.petal;
+    set(this.flowers, i, 'iPetal', [...petal.toArray(), seeded ? 0.6 : colors.glow]);
   }
 
   /**
@@ -133,33 +150,40 @@ export class PlantBatch {
     this.flowers = this.resized(this.flowers, this.template.flowers, capacity);
     this.parent.remove(...old);
     this.parent.add(this.body, this.flowers);
+    for (const mesh of old) {
+      mesh.geometry.dispose();
+    }
     this.capacity = capacity;
   }
 
-  private resized(mesh: InstancedMesh, template: BufferGeometry, capacity: number): InstancedMesh {
-    const geo = new BufferGeometry();
-    for (const name of ['position', 'normal', 'part']) geo.setAttribute(name, template.getAttribute(name));
-    geo.boundingSphere = template.boundingSphere;
-    for (const [name, size] of INSTANCE_ATTRIBUTES) {
-      const next = new InstancedBufferAttribute(new Float32Array(capacity * size), size);
-      const prev = mesh.geometry.getAttribute(name) as InstancedBufferAttribute | undefined;
-      if (prev) next.array.set(prev.array);
+  private resized(
+    mesh: Mesh<InstancedBufferGeometry> | null,
+    template: BufferGeometry,
+    capacity: number,
+  ): Mesh<InstancedBufferGeometry> {
+    const geo = new InstancedBufferGeometry();
+    for (const name of VERTEX_ATTRIBUTES) geo.setAttribute(name, template.getAttribute(name));
+    for (const name of INSTANCE_ATTRIBUTES) {
+      const next = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+      const prev = mesh?.geometry.getAttribute(name);
+      if (prev) next.array.set(prev.array as Float32Array);
       geo.setAttribute(name, next);
     }
-    const next = new InstancedMesh(geo, mesh.material, capacity);
-    next.instanceMatrix.array.set(mesh.instanceMatrix.array.subarray(0, this.count * 16));
-    next.count = this.count;
+    geo.instanceCount = this.count;
+    const next = new Mesh(geo, material!);
     next.castShadow = true;
     next.receiveShadow = true;
     // instances are spread over the planet, so the template's bounds would cull wrongly
     next.frustumCulled = false;
-    if (mesh.geometry !== template) mesh.geometry.dispose();
-    mesh.dispose();
     return next;
   }
 }
 
-export type FlowerState = 'none' | 'flower' | 'seed';
+function set(mesh: Mesh<InstancedBufferGeometry>, i: number, name: InstanceAttribute, values: number[]): void {
+  const attr = mesh.geometry.getAttribute(name) as InstancedBufferAttribute;
+  attr.array.set(values, i * 4);
+  attr.needsUpdate = true;
+}
 
 export interface PlantHandle {
   readonly batch: PlantBatch;
@@ -173,7 +197,8 @@ export class PlantRenderer {
 
   constructor(private readonly parent: Object3D) {}
 
-  add(genome: Genome): PlantHandle {
+  /** @param matrix places the plant; it stays put */
+  add(genome: Genome, matrix: Matrix4): PlantHandle {
     const key = shapeKey(shapeOf(genome));
     let batch = this.batches.get(key);
     if (!batch) {
@@ -181,11 +206,12 @@ export class PlantRenderer {
       this.batches.set(key, batch);
     }
     const colors = plantColors(genome);
-    return { batch, slot: batch.add(colors), colors };
+    return { batch, slot: batch.add(matrix, colors), colors };
   }
 
-  update(h: PlantHandle, matrix: Matrix4, flowers: FlowerState): void {
-    h.batch.update(h.slot, matrix, flowers, h.colors);
+  /** see PlantBatch.update */
+  update(h: PlantHandle, growth: number, bloom: number, seeded: boolean): void {
+    h.batch.update(h.slot, growth, bloom, seeded, h.colors);
   }
 
   get meshCount(): number {
@@ -195,4 +221,6 @@ export class PlantRenderer {
 
 /** seed heads replace the petals once a plant has gone to seed */
 const SEED_COLOR = new Color('#f4e6c0');
-const ZERO = new Matrix4().makeScale(0, 0, 0);
+const _p = new Vector3();
+const _q = new Quaternion();
+const _s = new Vector3();
