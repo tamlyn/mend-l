@@ -14,8 +14,8 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, pow, uv } from 'three/tsl';
 import type { Comet, Comets } from '../sim/comets';
 
-const SEED_COLOUR = new Color('#ffa8d4');
-const ENERGY_COLOUR = new Color('#8ffff0');
+const SEED_COLOR = new Color('#ffa8d4');
+const ENERGY_COLOR = new Color('#8ffff0');
 const FLASH_TIME = 0.6;
 const BEACON_HEIGHT = 70;
 
@@ -76,13 +76,13 @@ export class CometView {
   }
 
   private build(c: Comet): Visual {
-    const colour = c.payload.kind === 'seeds' ? SEED_COLOUR : ENERGY_COLOUR;
+    const color = c.payload.kind === 'seeds' ? SEED_COLOR : ENERGY_COLOR;
     const root = new Group();
 
     const head = new Group();
-    head.add(new Mesh(new IcosahedronGeometry(2.4, 1), glow(colour, 4, 1)));
+    head.add(new Mesh(new IcosahedronGeometry(2.4, 1), glow(color, 4, 1)));
     // the tail trails back up the flight path, which is the head's -Y
-    const tailMat = glow(colour, 1.5, 1);
+    const tailMat = glow(color, 1.5, 1);
     // bright at the head, fading out along the tail
     tailMat.opacityNode = pow(uv().y, 1.5).mul(0.6);
     const tail = new Mesh(new ConeGeometry(2.2, 50, 8, 1, true), tailMat);
@@ -97,8 +97,8 @@ export class CometView {
     root.add(site);
 
     const pod = new Group();
-    const shardMat = new MeshStandardNodeMaterial({ color: colour, flatShading: true, roughness: 0.3 });
-    shardMat.emissive = colour;
+    const shardMat = new MeshStandardNodeMaterial({ color, flatShading: true, roughness: 0.3 });
+    shardMat.emissive = color;
     shardMat.emissiveIntensity = 0.8;
     for (let i = 0; i < 3; i++) {
       const shard = new Mesh(new OctahedronGeometry(0.4, 0), shardMat);
@@ -111,22 +111,22 @@ export class CometView {
     }
     site.add(pod);
 
-    const beaconMat = glow(colour, 1, 1);
+    const beaconMat = glow(color, 1, 1);
     beaconMat.opacityNode = pow(float(1).sub(uv().y), 2).mul(0.45);
     const beacon = new Mesh(new CylinderGeometry(0.2, 0.35, BEACON_HEIGHT, 8, 1, true), beaconMat);
     beacon.position.y = BEACON_HEIGHT / 2;
     site.add(beacon);
 
-    const flash = new Mesh(new IcosahedronGeometry(1, 2), glow(colour, 3, 1));
+    const flash = new Mesh(new IcosahedronGeometry(1, 2), glow(color, 3, 1));
     site.add(flash);
 
     return { root, head, pod, flash, beacon };
   }
 }
 
-function glow(colour: Color, intensity: number, opacity: number): MeshBasicNodeMaterial {
+function glow(color: Color, intensity: number, opacity: number): MeshBasicNodeMaterial {
   return new MeshBasicNodeMaterial({
-    color: colour.clone().multiplyScalar(intensity),
+    color: color.clone().multiplyScalar(intensity),
     transparent: true,
     opacity,
     blending: AdditiveBlending,

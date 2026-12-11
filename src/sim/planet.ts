@@ -3,7 +3,7 @@ import { fbm3 } from '../core/NoiseJS';
 import { Rng, hashString } from '../core/Seed';
 
 interface Crater {
-  centre: Vector3;
+  center: Vector3;
   /** angular radius in radians */
   size: number;
   depth: number;
@@ -37,7 +37,7 @@ export class Planet {
     this.craters = [];
     for (let i = 0; i < 7; i++) {
       this.craters.push({
-        centre: randomDir(rng),
+        center: randomDir(rng),
         size: rng.range(0.08, 0.22),
         depth: rng.range(1.5, 3.5),
       });
@@ -135,7 +135,7 @@ export class Planet {
     h += fbm3(dir.x * 6, dir.y * 6, dir.z * 6, s + 1, 3) * 0.3;
     h += this.rockiness(dir) * 3;
     for (const c of this.craters) {
-      const a = Math.acos(Math.min(1, dir.dot(c.centre))) / c.size;
+      const a = Math.acos(Math.min(1, dir.dot(c.center))) / c.size;
       if (a < 1) h -= c.depth * (1 - a * a);
       h += c.depth * 0.45 * Math.exp(-((a - 1) * (a - 1)) / 0.04);
     }

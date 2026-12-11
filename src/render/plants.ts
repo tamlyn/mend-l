@@ -13,7 +13,7 @@ import type { Genome } from '../sim/genome';
 import { buildPlant, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessLevel } from './world';
 
-export interface PlantColours {
+export interface PlantColors {
   foliage: Color;
   accent: Color;
   petal: Color;
@@ -21,7 +21,7 @@ export interface PlantColours {
 }
 
 /** Saturation and lightness are fixed per role so any hue sits in the palette. */
-export function plantColours(g: Genome): PlantColours {
+export function plantColors(g: Genome): PlantColors {
   return {
     foliage: new Color().setHSL(g.foliageHue, 0.42, 0.5),
     accent: new Color().setHSL(g.accentHue, 0.55, 0.62),
@@ -58,11 +58,18 @@ function createMaterial(): MeshStandardNodeMaterial {
   );
   const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
   mat.colorNode = base.mul(part.y);
-  // bioluminescence: glowing parts brighten at night, and more so the wilder the planet
+  // Bioluminescence: a glowing species' flowers and accents brighten at night,
+  // more so the wilder the planet, and its foliage joins in. Petals also carry
+  // their own daytime glow, which lets seed heads stand out on any species.
+  const glow = foliageGlowing.w;
   const night = nightHere();
-  const flowerGlow = petal.w.mul(night.mul(wildnessLevel.mul(2.5).add(0.5)).add(1));
-  const foliageGlow = foliageGlowing.w.mul(night).mul(wildnessLevel).mul(0.4);
-  mat.emissiveNode = base.mul(select(role.greaterThan(1.5), flowerGlow, select(role.greaterThan(0.5), foliageGlow, 0)));
+  const nightBoost = glow.mul(night).mul(wildnessLevel.mul(2.5).add(0.5));
+  const petalGlow = petal.w.add(nightBoost);
+  const accentGlow = glow.add(nightBoost);
+  const foliageGlow = glow.mul(night).mul(wildnessLevel).mul(0.4);
+  mat.emissiveNode = base.mul(
+    select(role.greaterThan(2.5), petalGlow, select(role.greaterThan(1.5), accentGlow, select(role.greaterThan(0.5), foliageGlow, 0))),
+  );
   return mat;
 }
 
@@ -86,12 +93,12 @@ export class PlantBatch {
   }
 
   /** reserves a slot, hidden until the first update */
-  add(colours: PlantColours): number {
+  add(colors: PlantColors): number {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
     const i = this.count++;
-    this.set(i, 'iFoliage', [...colours.foliage.toArray(), colours.glow]);
-    this.set(i, 'iAccent', colours.accent.toArray());
-    this.set(i, 'iPetal', [...colours.petal.toArray(), colours.glow]);
+    this.set(i, 'iFoliage', [...colors.foliage.toArray(), colors.glow]);
+    this.set(i, 'iAccent', colors.accent.toArray());
+    this.set(i, 'iPetal', [...colors.petal.toArray(), colors.glow]);
     for (const mesh of [this.body, this.flowers]) {
       mesh.setMatrixAt(i, ZERO);
       mesh.count = this.count;
@@ -100,11 +107,11 @@ export class PlantBatch {
     return i;
   }
 
-  update(i: number, matrix: Matrix4, flowers: FlowerState, colours: PlantColours): void {
+  update(i: number, matrix: Matrix4, flowers: FlowerState, colors: PlantColors): void {
     this.body.setMatrixAt(i, matrix);
     this.flowers.setMatrixAt(i, flowers === 'none' ? ZERO : matrix);
-    const petal = flowers === 'seed' ? SEED_COLOUR : colours.petal;
-    this.set(i, 'iPetal', [...petal.toArray(), flowers === 'seed' ? 0.6 : colours.glow]);
+    const petal = flowers === 'seed' ? SEED_COLOR : colors.petal;
+    this.set(i, 'iPetal', [...petal.toArray(), flowers === 'seed' ? 0.6 : colors.glow]);
     this.body.instanceMatrix.needsUpdate = this.flowers.instanceMatrix.needsUpdate = true;
   }
 
@@ -157,7 +164,7 @@ export type FlowerState = 'none' | 'flower' | 'seed';
 export interface PlantHandle {
   readonly batch: PlantBatch;
   readonly slot: number;
-  readonly colours: PlantColours;
+  readonly colors: PlantColors;
 }
 
 /** Draws plants, sharing a mesh between all plants with the same rounded shape. */
@@ -173,12 +180,12 @@ export class PlantRenderer {
       batch = new PlantBatch(buildPlant(shapeOf(genome)), this.parent);
       this.batches.set(key, batch);
     }
-    const colours = plantColours(genome);
-    return { batch, slot: batch.add(colours), colours };
+    const colors = plantColors(genome);
+    return { batch, slot: batch.add(colors), colors };
   }
 
   update(h: PlantHandle, matrix: Matrix4, flowers: FlowerState): void {
-    h.batch.update(h.slot, matrix, flowers, h.colours);
+    h.batch.update(h.slot, matrix, flowers, h.colors);
   }
 
   get meshCount(): number {
@@ -187,5 +194,5 @@ export class PlantRenderer {
 }
 
 /** seed heads replace the petals once a plant has gone to seed */
-const SEED_COLOUR = new Color('#f4e6c0');
+const SEED_COLOR = new Color('#f4e6c0');
 const ZERO = new Matrix4().makeScale(0, 0, 0);

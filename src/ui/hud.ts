@@ -1,8 +1,10 @@
+import type { Wildness } from '../sim/wildness';
+
 export interface HotbarEntry {
   id: number;
   name: string;
   count: number;
-  colour: string;
+  color: string;
 }
 
 export interface Marker {
@@ -12,7 +14,7 @@ export interface Marker {
   /** points the arrow towards the target when it's off screen */
   angle: number | null;
   label: string;
-  colour: string;
+  color: string;
 }
 
 export interface ScanInfo {
@@ -60,7 +62,7 @@ export class Hud {
       ...entries.map((e, i) => {
         const slot = el('button', e.id === selected ? 'slot selected' : 'slot');
         const swatch = el('span', 'swatch');
-        swatch.style.background = e.colour;
+        swatch.style.background = e.color;
         slot.append(el('span', 'key', String(i + 1)), swatch, el('span', 'name', e.name), el('span', 'count', `×${e.count}`));
         slot.addEventListener('click', () => this.onSelect(e.id));
         return slot;
@@ -98,7 +100,7 @@ export class Hud {
       node.hidden = !m;
       if (!m) return;
       node.style.transform = `translate(${m.x}px, ${m.y}px)`;
-      node.style.color = m.colour;
+      node.style.color = m.color;
       const arrow = node.firstElementChild as HTMLElement;
       arrow.style.transform = m.angle === null ? 'rotate(45deg)' : `rotate(${m.angle}rad)`;
       arrow.className = m.angle === null ? 'arrow here' : 'arrow';
@@ -106,17 +108,17 @@ export class Hud {
     });
   }
 
-  setPollen(pollen: { name: string; colour: string } | null): void {
+  setPollen(pollen: { name: string; color: string } | null): void {
     const text = pollen ? `Carrying ${pollen.name} pollen` : '';
     this.pollen.hidden = !pollen;
     if (!pollen || this.pollen.textContent === text) return;
     const swatch = el('span', 'swatch');
-    swatch.style.background = pollen.colour;
+    swatch.style.background = pollen.color;
     this.pollen.replaceChildren(swatch, text);
   }
 
   /** the planet-view readout; null hides it */
-  setWildness(w: { score: number; coverage: number; diversity: number; species: number } | null): void {
+  setWildness(w: Wildness | null): void {
     this.wildness.hidden = !w;
     if (!w) return;
     const key = JSON.stringify(w, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) : v));

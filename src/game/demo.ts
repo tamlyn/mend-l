@@ -15,18 +15,18 @@ export function plantDemo(
   garden: Garden,
   library: SeedLibrary,
   taxonomy: Taxonomy,
-  centre: Vector3,
+  center: Vector3,
   radius: number,
   rng: Rng,
 ): void {
   for (const c of CATALOGUE.slice(1)) library.add({ species: taxonomy.register(c.name, c.genome).id, genome: c.genome }, 4);
-  const t1 = tangentOf(centre, new Vector3());
-  const t2 = new Vector3().crossVectors(centre, t1);
+  const t1 = tangentOf(center, new Vector3());
+  const t2 = new Vector3().crossVectors(center, t1);
   const phases: Phase[] = ['growing', 'resting', 'flowering', 'seeding'];
   for (let i = 0; i < 80; i++) {
     const a = rng.range(0, Math.PI * 2);
     const d = rng.range(3, 16) / radius;
-    const dir = centre.clone().addScaledVector(t1, Math.cos(a) * d).addScaledVector(t2, Math.sin(a) * d).normalize();
+    const dir = center.clone().addScaledVector(t1, Math.cos(a) * d).addScaledVector(t2, Math.sin(a) * d).normalize();
     const species = rng.pick(taxonomy.species);
     const p = garden.plant({ species: species.id, genome: mutate(species.genome, rng, 0.02) }, dir);
     if (!p) continue;

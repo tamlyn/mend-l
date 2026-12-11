@@ -95,9 +95,9 @@ const PLANS: Record<BodyPlan, PlanBuilder> = {
       const a = (i / extra) * Math.PI * 2 + rng.range(-0.4, 0.4);
       const from = top.clone().multiplyScalar(rng.range(0.6, 0.9));
       const out = new Vector3(Math.cos(a), rng.range(0.1, 0.5), Math.sin(a)).normalize();
-      const centre = from.clone().addScaledVector(out, R * rng.range(0.9, 1.3));
-      b.add(new CylinderGeometry(r * 0.35, r * 0.5, 1, 4), along(from, centre), Role.Stem);
-      balls.push([centre, R * rng.range(0.55, 0.8)]);
+      const center = from.clone().addScaledVector(out, R * rng.range(0.9, 1.3));
+      b.add(new CylinderGeometry(r * 0.35, r * 0.5, 1, 4), along(from, center), Role.Stem);
+      balls.push([center, R * rng.range(0.55, 0.8)]);
     }
     for (const [c, rad] of balls) {
       b.add(new IcosahedronGeometry(1, 1), place(c, rad, rng), Role.Foliage, 0.12);
@@ -193,15 +193,15 @@ function addFrond(b: PartBuilder, angle: number, length: number, width: number, 
   const rows: Vector3[][] = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
-    const centre = out
+    const center = out
       .clone()
       .multiplyScalar(length * 0.75 * t)
       .addScaledVector(Y, length * (0.9 * t - droop * 0.75 * t * t));
     const half = width * Math.pow(Math.sin(Math.PI * Math.min(0.98, t * 0.85 + 0.08)), 0.8);
     rows.push([
-      centre.clone().addScaledVector(side, -half),
-      centre.clone().addScaledVector(Y, half * 0.35),
-      centre.clone().addScaledVector(side, half),
+      center.clone().addScaledVector(side, -half),
+      center.clone().addScaledVector(Y, half * 0.35),
+      center.clone().addScaledVector(side, half),
     ]);
   }
   const tri: number[] = [];
@@ -245,9 +245,9 @@ function along(a: Vector3, b: Vector3): Matrix4 {
   return new Matrix4().compose(a.clone().lerp(b, 0.5), q, new Vector3(1, len, 1));
 }
 
-function place(centre: Vector3, radius: number, rng: Rng, stretchY = 1): Matrix4 {
+function place(center: Vector3, radius: number, rng: Rng, stretchY = 1): Matrix4 {
   const q = new Quaternion().setFromAxisAngle(Y, rng.range(0, Math.PI * 2));
-  return new Matrix4().compose(centre, q, new Vector3(radius, radius * stretchY, radius));
+  return new Matrix4().compose(center, q, new Vector3(radius, radius * stretchY, radius));
 }
 
 function randomUpper(rng: Rng, minY: number): Vector3 {

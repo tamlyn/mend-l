@@ -63,7 +63,7 @@ const NOUNS: Record<BodyPlan, [short: string, tall: string]> = {
  */
 export function nameFor(g: Genome, taken: Set<string>): string {
   const noun = NOUNS[bodyPlan(g)][g.height < 0.5 ? 0 : 1];
-  const colour = hueWord(g.foliageHue);
+  const color = hueWord(g.foliageHue);
   const flower = `${hueWord(g.flowerHue)}-flowered`;
   const traits = [
     g.glow > 0.7 && 'glow',
@@ -74,18 +74,18 @@ export function nameFor(g: Genome, taken: Set<string>): string {
   ].filter((w): w is string => !!w);
 
   const candidates = [
-    [colour],
+    [color],
     ...traits.map((t) => [t]),
     [flower],
-    ...traits.map((t) => [t, colour]),
-    [flower, colour],
+    ...traits.map((t) => [t, color]),
+    [flower, color],
     ...traits.map((t) => [t, flower]),
   ];
   for (const c of candidates) {
-    const name = capitalise([...c, noun].join(' '));
+    const name = capitalize([...c, noun].join(' '));
     if (!taken.has(name)) return name;
   }
-  const base = capitalise(`${colour} ${noun}`);
+  const base = capitalize(`${color} ${noun}`);
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
 }
 
@@ -93,6 +93,6 @@ function hueWord(h: number): string {
   return HUES[Math.round(h * HUES.length) % HUES.length] as string;
 }
 
-function capitalise(s: string): string {
+function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

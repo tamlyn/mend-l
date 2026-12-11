@@ -116,7 +116,7 @@ export class Sky {
 
   private readonly uZenith = uniform(new Color());
   private readonly uHorizon = uniform(new Color());
-  private readonly uSunColour = uniform(new Color());
+  private readonly uSunColor = uniform(new Color());
   private readonly uSunDir = uniform(new Vector3());
   private readonly uUp = uniform(new Vector3(0, 1, 0));
   private readonly uStars = uniform(0);
@@ -179,7 +179,7 @@ export class Sky {
 
     this.uZenith.value.copy(p.zenith);
     this.uHorizon.value.copy(p.horizon);
-    this.uSunColour.value.copy(p.sun);
+    this.uSunColor.value.copy(p.sun);
     this.uSunDir.value.copy(this.sunDir);
     sunDirection.value.copy(this.sunDir);
     this.uUp.value.copy(up);
@@ -197,27 +197,27 @@ export class Sky {
     const h = dot(dir, this.uUp);
     const sky = mix(this.uHorizon, this.uZenith, pow(max(h, 0), 0.6));
     const below = mix(this.uHorizon, this.uZenith.mul(0.5), smoothstep(0, -0.4, h));
-    let colour = mix(below, sky, smoothstep(-0.02, 0.02, h));
+    let color = mix(below, sky, smoothstep(-0.02, 0.02, h));
 
     const sunDot = max(dot(dir, this.uSunDir), 0);
     const glow = pow(sunDot, 12).mul(0.35).add(smoothstep(0.9993, 0.9996, sunDot).mul(6));
-    colour = colour.add(this.uSunColour.mul(glow).mul(float(1).sub(this.uSpace.mul(0.6))));
-    colour = mix(colour, vec3(0.02, 0.015, 0.045), this.uSpace);
+    color = color.add(this.uSunColor.mul(glow).mul(float(1).sub(this.uSpace.mul(0.6))));
+    color = mix(color, vec3(0.02, 0.015, 0.045), this.uSpace);
 
     const starDir = this.uStarRotation.mul(dir);
     const grid = starDir.mul(160);
     const cell = floor(grid);
     const rand = (k: number) => fract(sin(dot(cell, vec3(127.1 + k, 311.7, 74.7 - k))).mul(43758.5453));
-    const centre = cell.add(vec3(rand(1), rand(2), rand(3)).mul(0.6).add(0.2));
-    const d = length(grid.sub(centre));
+    const center = cell.add(vec3(rand(1), rand(2), rand(3)).mul(0.6).add(0.2));
+    const d = length(grid.sub(center));
     const isStar = smoothstep(0.975, 0.99, rand(4));
     const twinkle = rand(5).mul(0.7).add(0.3);
     const star = smoothstep(0.14, 0.0, d).mul(isStar).mul(twinkle).mul(this.uStars).mul(2.5);
     const tint = mix(vec3(0.75, 0.8, 1), vec3(1, 0.85, 0.95), rand(6));
-    colour = colour.add(tint.mul(star));
+    color = color.add(tint.mul(star));
 
     const mat = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
-    mat.colorNode = colour;
+    mat.colorNode = color;
     return mat;
   }
 

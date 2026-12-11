@@ -1,7 +1,7 @@
 import { Color, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import type { Input } from '../core/input';
-import { CursorRing, GrowBeam, plantCentre, plantScale } from '../render/gardenView';
-import { plantColours } from '../render/plants';
+import { CursorRing, GrowBeam, plantCenter, plantScale } from '../render/gardenView';
+import { plantColors } from '../render/plants';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
 import type { Payload } from '../sim/comets';
@@ -94,8 +94,8 @@ export class Gardener {
     }
 
     this.hud.setHint(hint);
-    this.hud.setPollen(this.pollen && { name: this.nameOf(this.pollen.species), colour: petal(this.pollen.genome) });
-    this.robot.setCanister(this.pollen && plantColours(this.pollen.genome).petal);
+    this.hud.setPollen(this.pollen && { name: this.nameOf(this.pollen.species), color: petal(this.pollen.genome) });
+    this.robot.setCanister(this.pollen && plantColors(this.pollen.genome).petal);
     this.hud.setEnergy(this.energy / MAX_ENERGY);
     this.hud.setScan(target?.plant ? this.scanOf(target.plant) : null);
   }
@@ -105,8 +105,8 @@ export class Gardener {
     const harvestable = p.phase === 'seeding' && p.seeds > 0;
     const flowering = p.phase === 'flowering';
     const radius = Math.max(0.5, p.footprint * plantScale(p.growth));
-    const colour = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
-    this.cursor.show(p.position, p.dir, radius, colour, reachable ? 0.9 : 0.35);
+    const color = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
+    this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
 
     if (harvestable && input.pressed('Mouse0')) {
@@ -118,7 +118,7 @@ export class Gardener {
     if (input.held('Mouse2') && this.energy > 0) {
       this.energy = Math.max(0, this.energy - BEAM_COST * dt);
       p.boost = BEAM_BOOST;
-      this.beam.show(this.robot.headPosition(_a), plantCentre(p, _b), dt);
+      this.beam.show(this.robot.headPosition(_a), plantCenter(p, _b), dt);
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
     if (pollenHint) return pollenHint;
@@ -212,7 +212,7 @@ export class Gardener {
         bestDist = t;
       }
     }
-    if (best) return { point: plantCentre(best, _h), plant: best };
+    if (best) return { point: plantCenter(best, _h), plant: best };
     return ground ? { point: ground, plant: null } : null;
   }
 
@@ -224,7 +224,7 @@ export class Gardener {
     }
     if (this.selected === null || this.library.count(this.selected) === 0) this.selected = stocked[0]?.id ?? null;
     this.hud.setHotbar(
-      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), colour: swatch(s.genome) })),
+      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: swatch(s.genome) })),
       this.selected,
     );
   }

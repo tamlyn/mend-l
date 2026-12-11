@@ -34,7 +34,7 @@ export function cometMarkers(comets: Comets, camera: Camera, robot: Vector3, wid
       y: py,
       angle,
       label: `${what} · ${metres} m`,
-      colour: c.payload.kind === 'seeds' ? '#ffa8d4' : '#8ffff0',
+      color: c.payload.kind === 'seeds' ? '#ffa8d4' : '#8ffff0',
     });
   }
   return markers;

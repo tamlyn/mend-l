@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { Plant } from './garden';
+import type { Planet } from './planet';
 
 /** about one sample every 2.5 m on a 75 m planet */
 const SAMPLES = 12000;
@@ -20,19 +21,36 @@ export function lifeReach(p: Plant): number {
  * How alive the ground is, from 0 (dust) to 1 (moss), sampled at points
  * spread evenly over the planet. Plants raise it around them and it never
  * falls, because plants never die. It's what tints the ground and what
- * coverage is measured on.
+ * coverage is measured on, so rocky ground, which takes little moss, can't
+ * count as covered.
  */
 export class LifeField {
   readonly dirs: Vector3[] = [];
   readonly life = new Float32Array(SAMPLES);
+  /** the most life each sample can reach */
+  readonly fertility = new Float32Array(SAMPLES);
   /** bumped whenever life changes, so views know to redraw */
   version = 0;
+  /** samples that changed in the latest version */
+  changed: number[] = [];
   /** share of the planet that's alive */
   coverage = 0;
-  private readonly grid = new Map<string, number[]>();
+  private readonly radius: number;
+  private readonly grid = new Map<number, number[]>();
+  /** grid cells per axis, so a cell's coordinates pack into one number */
+  private readonly span: number;
+  /**
+   * The reach at which a plant's surroundings were last fully alive. Life
+   * never falls, so the plant can be skipped until it grows.
+   */
+  private readonly settled = new WeakMap<Plant, number>();
+  private alive = 0;
   private elapsed = 0;
+  private readonly scratch: number[] = [];
 
-  constructor(private readonly radius: number) {
+  constructor(planet: Planet) {
+    this.radius = planet.radius;
+    this.span = Math.ceil((2 * this.radius) / CELL) + 3;
     // a Fibonacci sphere spaces points evenly
     const golden = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < SAMPLES; i++) {
@@ -40,7 +58,8 @@ export class LifeField {
       const r = Math.sqrt(1 - y * y);
       const dir = new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
       this.dirs.push(dir);
-      const key = this.key(dir);
+      this.fertility[i] = 1 - planet.rockiness(dir) * 0.7;
+      const key = this.key(this.cell(dir.x), this.cell(dir.y), this.cell(dir.z));
       const cell = this.grid.get(key) ?? [];
       cell.push(i);
       this.grid.set(key, cell);
@@ -52,24 +71,29 @@ export class LifeField {
     if (this.elapsed < INTERVAL) return;
     const step = RATE * this.elapsed;
     this.elapsed = 0;
-    let changed = false;
+    const changed = new Set<number>();
     for (const p of plants) {
       const reach = lifeReach(p);
+      if (this.settled.get(p) === reach) continue;
+      let done = true;
       for (const i of this.near(p.dir, reach)) {
         const d = (this.dirs[i] as Vector3).distanceTo(p.dir) * this.radius;
-        const target = 1 - (d / reach) ** 2;
-        const life = this.life[i] as number;
-        if (target > life) {
-          this.life[i] = Math.min(target, life + step);
-          changed = true;
-        }
+        // rounded as stored, so a sample that reaches its target stays there
+        const target = Math.fround((this.fertility[i] as number) * (1 - (d / reach) ** 2));
+        const before = this.life[i] as number;
+        if (target <= before) continue;
+        const after = Math.fround(Math.min(target, before + step));
+        if (after < target) done = false;
+        if (before <= ALIVE && after > ALIVE) this.alive++;
+        this.life[i] = after;
+        changed.add(i);
       }
+      if (done) this.settled.set(p, reach);
     }
-    if (!changed) return;
+    if (changed.size === 0) return;
     this.version++;
-    let alive = 0;
-    for (const l of this.life) if (l > ALIVE) alive++;
-    this.coverage = alive / SAMPLES;
+    this.changed = [...changed];
+    this.coverage = this.alive / SAMPLES;
   }
 
   /** index of the sample closest to `dir` */
@@ -86,25 +110,34 @@ export class LifeField {
     return best;
   }
 
-  /** samples within `reach` metres of `dir` (reach at most one cell) */
-  private *near(dir: Vector3, reach: number): Generator<number> {
+  /** samples within `reach` metres of `dir`, in a scratch array reused between calls */
+  private near(dir: Vector3, reach: number): readonly number[] {
+    const out = this.scratch;
+    out.length = 0;
     const r = reach / this.radius;
-    const cx = Math.floor((dir.x * this.radius) / CELL);
-    const cy = Math.floor((dir.y * this.radius) / CELL);
-    const cz = Math.floor((dir.z * this.radius) / CELL);
-    for (let x = cx - 1; x <= cx + 1; x++) {
-      for (let y = cy - 1; y <= cy + 1; y++) {
-        for (let z = cz - 1; z <= cz + 1; z++) {
-          for (const i of this.grid.get(`${x},${y},${z}`) ?? []) {
-            if ((this.dirs[i] as Vector3).distanceTo(dir) <= r) yield i;
-          }
+    const n = Math.ceil(reach / CELL);
+    const cx = this.cell(dir.x);
+    const cy = this.cell(dir.y);
+    const cz = this.cell(dir.z);
+    for (let x = cx - n; x <= cx + n; x++) {
+      for (let y = cy - n; y <= cy + n; y++) {
+        for (let z = cz - n; z <= cz + n; z++) {
+          const cell = this.grid.get(this.key(x, y, z));
+          if (!cell) continue;
+          for (const i of cell) if ((this.dirs[i] as Vector3).distanceTo(dir) <= r) out.push(i);
         }
       }
     }
+    return out;
   }
 
-  private key(dir: Vector3): string {
-    const s = this.radius / CELL;
-    return `${Math.floor(dir.x * s)},${Math.floor(dir.y * s)},${Math.floor(dir.z * s)}`;
+  private cell(unit: number): number {
+    return Math.floor((unit * this.radius) / CELL);
+  }
+
+  private key(x: number, y: number, z: number): number {
+    const s = this.span;
+    const o = Math.floor(s / 2);
+    return ((x + o) * s + (y + o)) * s + (z + o);
   }
 }

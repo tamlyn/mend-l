@@ -35,11 +35,12 @@ export class Ground {
   readonly mesh: Mesh;
   private readonly dust: Float32Array;
   private readonly moss: Float32Array;
-  /** how much moss a face can take; bare rock takes little */
-  private readonly fertility: Float32Array;
   /** the life sample each face reads */
   private readonly sample: Uint32Array;
-  private readonly colours: BufferAttribute;
+  /** the faces reading each sample, as `facesOf[sampleStart[s]..sampleStart[s + 1]]` */
+  private readonly sampleStart: Uint32Array;
+  private readonly facesOf: Uint32Array;
+  private readonly colors: BufferAttribute;
   private readonly life: BufferAttribute;
   private version = -1;
 
@@ -50,9 +51,8 @@ export class Ground {
     const faces = pos.count / 3;
     this.dust = new Float32Array(faces * 3);
     this.moss = new Float32Array(faces * 3);
-    this.fertility = new Float32Array(faces);
     this.sample = new Uint32Array(faces);
-    this.colours = new BufferAttribute(new Float32Array(pos.count * 3), 3);
+    this.colors = new BufferAttribute(new Float32Array(pos.count * 3), 3);
     this.life = new BufferAttribute(new Float32Array(pos.count), 1);
     const v = new Vector3();
     const centroid = new Vector3();
@@ -80,11 +80,18 @@ export class Ground {
       const hi = MOSSES[Math.ceil(t)] as Color;
       c.lerpColors(lo, hi, t - Math.floor(t)).offsetHSL(0, 0, (n - 0.5) * 0.08);
       c.toArray(this.moss, f * 3);
-      this.fertility[f] = 1 - rockiness * 0.7;
       this.sample[f] = field.nearest(centroid);
     }
 
-    geo.setAttribute('color', this.colours);
+    const samples = field.life.length;
+    this.sampleStart = new Uint32Array(samples + 1);
+    for (const s of this.sample) this.sampleStart[s + 1]++;
+    for (let s = 0; s < samples; s++) this.sampleStart[s + 1] += this.sampleStart[s];
+    this.facesOf = new Uint32Array(faces);
+    const fill = this.sampleStart.slice(0, samples);
+    this.sample.forEach((s, f) => (this.facesOf[fill[s]++] = f));
+
+    geo.setAttribute('color', this.colors);
     geo.setAttribute('life', this.life);
     geo.computeVertexNormals();
 
@@ -96,24 +103,56 @@ export class Ground {
     this.sync(field);
   }
 
+  /** repaints the faces whose life changed, or everything if it missed a version */
   sync(field: LifeField): void {
     if (field.version === this.version) return;
+    const partial = this.version >= 0 && field.version === this.version + 1;
     this.version = field.version;
-    const colours = this.colours.array as Float32Array;
+    let touched: number[];
+    if (partial) {
+      touched = [];
+      for (const s of field.changed) {
+        for (let j = this.sampleStart[s]; j < this.sampleStart[s + 1]; j++) touched.push(this.facesOf[j]);
+      }
+      touched.sort((a, b) => a - b);
+    } else {
+      touched = Array.from(this.sample.keys());
+    }
+    const colors = this.colors.array as Float32Array;
     const lifeAttr = this.life.array as Float32Array;
-    for (let f = 0; f < this.sample.length; f++) {
-      const life = (field.life[this.sample[f] as number] as number) * (this.fertility[f] as number);
+    for (const f of touched) {
+      const life = field.life[this.sample[f]];
       for (let k = 0; k < 3; k++) {
-        const d = this.dust[f * 3 + k] as number;
-        const m = this.moss[f * 3 + k] as number;
+        const d = this.dust[f * 3 + k];
+        const m = this.moss[f * 3 + k];
         const value = d + (m - d) * life;
-        for (let corner = 0; corner < 3; corner++) colours[(f * 3 + corner) * 3 + k] = value;
+        for (let corner = 0; corner < 3; corner++) colors[(f * 3 + corner) * 3 + k] = value;
       }
       lifeAttr[f * 3] = lifeAttr[f * 3 + 1] = lifeAttr[f * 3 + 2] = life;
     }
-    this.colours.needsUpdate = true;
+    // upload runs of nearby faces rather than the whole planet
+    for (const [first, last] of runs(touched, RUN_GAP)) {
+      const count = last - first + 1;
+      this.colors.addUpdateRange(first * 9, count * 9);
+      this.life.addUpdateRange(first * 3, count * 3);
+    }
+    this.colors.needsUpdate = true;
     this.life.needsUpdate = true;
   }
+}
+
+/** faces this close in the buffer are uploaded together rather than separately */
+const RUN_GAP = 64;
+
+/** groups sorted indices into [first, last] runs, bridging gaps up to `gap` */
+function runs(sorted: readonly number[], gap: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const i of sorted) {
+    const run = out.at(-1);
+    if (run && i - run[1] <= gap) run[1] = i;
+    else out.push([i, i]);
+  }
+  return out;
 }
 
 export function buildRocks(planet: Planet): InstancedMesh {

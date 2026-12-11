@@ -124,10 +124,10 @@ export class Robot {
   }
 
   /** fills the canister with pollen of this colour, or empties it */
-  setCanister(colour: Color | null): void {
-    this.glass.color.copy(colour ?? GLASS);
-    this.glass.emissive.copy(colour ?? GLASS_GLOW);
-    this.glass.emissiveIntensity = colour ? 1.2 : 0.6;
+  setCanister(color: Color | null): void {
+    this.glass.color.copy(color ?? GLASS);
+    this.glass.emissive.copy(color ?? GLASS_GLOW);
+    this.glass.emissiveIntensity = color ? 1.2 : 0.6;
   }
 
   /** world position of the head, where the grow beam comes from */
@@ -200,8 +200,8 @@ function follow(s: Follower, target: number, k: number, c: number, dt: number): 
   return target + s.x;
 }
 
-function mat(colour: ColorRepresentation, roughness: number, emissive?: ColorRepresentation, emissiveIntensity = 0): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ color: new Color(colour), roughness, flatShading: true });
+function mat(color: ColorRepresentation, roughness: number, emissive?: ColorRepresentation, emissiveIntensity = 0): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ color: new Color(color), roughness, flatShading: true });
   if (emissive) {
     m.emissive = new Color(emissive);
     m.emissiveIntensity = emissiveIntensity;

@@ -3,7 +3,7 @@ import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
 import { Garden } from './garden';
 import { LifeField } from './life';
-import { Planet } from './planet';
+import { Planet, randomDir } from './planet';
 import { Taxonomy } from './species';
 import { wildness } from './wildness';
 
@@ -14,7 +14,7 @@ describe('LifeField', () => {
   it('brings the ground to life around plants, gradually', () => {
     const garden = new Garden(planet, new Rng(1), new Taxonomy());
     garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
-    const field = new LifeField(planet.radius);
+    const field = new LifeField(planet);
     const under = field.nearest(spot);
     field.update(1, garden.plants);
     expect(field.life[under]).toBeGreaterThan(0);
@@ -23,6 +23,40 @@ describe('LifeField', () => {
     expect(field.life[under]).toBeGreaterThan(0.6);
     expect(field.coverage).toBeGreaterThan(0);
     expect(field.life[field.nearest(spot.clone().negate())]).toBe(0);
+  });
+
+  it('keeps coverage in step with life, and never raises ground past its fertility', () => {
+    const garden = new Garden(planet, new Rng(2), new Taxonomy());
+    const rng = new Rng(3);
+    for (let i = 0; i < 300; i++) {
+      const p = garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, randomDir(rng));
+      if (p) p.growth = 1;
+    }
+    const field = new LifeField(planet);
+    for (let t = 0; t < 40; t++) field.update(1, garden.plants);
+    const alive = field.life.filter((l) => l > 0.5).length;
+    expect(field.coverage).toBeCloseTo(alive / field.life.length, 6);
+    field.life.forEach((l, i) => expect(l).toBeLessThanOrEqual(field.fertility[i]! + 1e-6));
+    expect(field.fertility.some((f) => f < 0.5)).toBe(true);
+  });
+
+  it('settles once a mature plant has brought its ground to life', () => {
+    const garden = new Garden(planet, new Rng(1), new Taxonomy());
+    garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
+    const field = new LifeField(planet);
+    for (let t = 0; t < 40; t++) field.update(1, garden.plants);
+    const version = field.version;
+    field.update(1, garden.plants);
+    expect(field.version).toBe(version);
+  });
+
+  it('reports which samples changed', () => {
+    const garden = new Garden(planet, new Rng(1), new Taxonomy());
+    garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
+    const field = new LifeField(planet);
+    field.update(1, garden.plants);
+    expect(field.changed).toContain(field.nearest(spot));
+    expect(field.changed.every((i) => field.life[i]! > 0)).toBe(true);
   });
 });
 

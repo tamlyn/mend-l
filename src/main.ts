@@ -45,7 +45,7 @@ async function boot(): Promise<void> {
   const seed = Number(params.get('seed') ?? 1);
   const planet = new Planet(seed);
   const scene = new Scene();
-  const life = new LifeField(planet.radius);
+  const life = new LifeField(planet);
   const ground = new Ground(planet, life);
   scene.add(ground.mesh, buildRocks(planet));
 
@@ -76,9 +76,10 @@ async function boot(): Promise<void> {
     life.update(60, garden.plants);
   }
   /** overrides the wildness the look is driven by, for testing */
-  const forcedWild = params.has('wild') ? Number(params.get('wild')) : null;
+  const forcedWild = parseWild(params.get('wild'));
   let wild = wildness(garden.plants, life.coverage);
-  let lifeVersion = -1;
+  /** wildness only changes when life spreads or plants are added */
+  let wildKey = '';
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
   const gardener = new Gardener(planet, garden, library, taxonomy, robot, rig.camera, hud);
@@ -127,8 +128,9 @@ async function boot(): Promise<void> {
     gardenView.sync(garden);
     life.update(dt * speed, garden.plants);
     ground.sync(life);
-    if (life.version !== lifeVersion) {
-      lifeVersion = life.version;
+    const key = `${life.version}:${garden.plants.length}`;
+    if (key !== wildKey) {
+      wildKey = key;
       wild = wildness(garden.plants, life.coverage);
     }
     const look = forcedWild ?? wild.score;
@@ -172,6 +174,11 @@ async function boot(): Promise<void> {
   });
 
   hooks.ready = true;
+}
+
+function parseWild(value: string | null): number | null {
+  const w = value === null || value === '' ? NaN : Number(value);
+  return Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : null;
 }
 
 boot().catch((e: unknown) => {

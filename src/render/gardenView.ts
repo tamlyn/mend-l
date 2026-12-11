@@ -65,7 +65,7 @@ function plantMatrix(p: Plant, scale: number, out: Matrix4): Matrix4 {
 }
 
 /** where a plant's centre of mass is, for aiming the beam and picking */
-export function plantCentre(p: Plant, out: Vector3): Vector3 {
+export function plantCenter(p: Plant, out: Vector3): Vector3 {
   return out.copy(p.position).addScaledVector(p.dir, p.height * plantScale(p.growth) * 0.5);
 }
 
@@ -86,12 +86,12 @@ export class CursorRing {
     this.object.visible = false;
   }
 
-  show(position: Vector3, normal: Vector3, radius: number, colour: Color, opacity: number): void {
+  show(position: Vector3, normal: Vector3, radius: number, color: Color, opacity: number): void {
     this.object.visible = true;
     this.object.position.copy(position).addScaledVector(normal, 0.06);
     this.object.quaternion.setFromUnitVectors(_z, normal);
     this.object.scale.setScalar(radius);
-    this.material.color.copy(colour);
+    this.material.color.copy(color);
     this.material.opacity = opacity;
   }
 
