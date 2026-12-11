@@ -43,7 +43,7 @@ export class LifeField {
    * The reach at which a plant's surroundings were last fully alive. Life
    * never falls, so the plant can be skipped until it grows.
    */
-  private readonly settled = new WeakMap<Plant, number>();
+  private settled = new WeakMap<Plant, number>();
   private alive = 0;
   private elapsed = 0;
   private readonly scratch: number[] = [];
@@ -94,6 +94,16 @@ export class LifeField {
     this.version++;
     this.changed = [...changed];
     this.coverage = this.alive / SAMPLES;
+  }
+
+  load(life: Float32Array): void {
+    this.life.set(life);
+    this.alive = this.life.filter((l) => l > ALIVE).length;
+    this.coverage = this.alive / SAMPLES;
+    this.settled = new WeakMap();
+    // views can't patch from the previous version, so they redraw everything
+    this.version += 2;
+    this.changed = [];
   }
 
   /** index of the sample closest to `dir` */

@@ -1,5 +1,5 @@
 import { CATALOGUE } from './catalogue';
-import { bodyPlan, distance, type BodyPlan, type Genome } from './genome';
+import { bodyPlan, decodeGenome, distance, encodeGenome, type BodyPlan, type Genome } from './genome';
 
 export interface Species {
   id: number;
@@ -35,6 +35,15 @@ export class Taxonomy {
       }
     }
     return best ?? this.found(nameFor(genome, this.taken()), genome);
+  }
+
+  save(): { name: string; genome: number[] }[] {
+    return this.species.map((s) => ({ name: s.name, genome: encodeGenome(s.genome) }));
+  }
+
+  load(saved: { name: string; genome: number[] }[]): void {
+    this.species.length = 0;
+    for (const s of saved) this.found(s.name, decodeGenome(s.genome));
   }
 
   private found(name: string, genome: Genome): Species {

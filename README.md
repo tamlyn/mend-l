@@ -11,8 +11,10 @@ Then open http://localhost:5180 in desktop Chrome (WebGPU only).
 
 The plant gallery at http://localhost:5180/gallery.html shows the catalogue species and a grid of random plants for each body plan. Add `?crosses=1` to see each compatible catalogue pair with a brood of hybrids between them.
 
-URL parameters for testing: `seed`, `tod` (time of day, 0–1, 0.5 is noon), `zoom` (`close`, `walk` or `planet`), `yaw`, `freeze=1` (stop the clock), `demo=1` (every catalogue species plus a patch of plants round the robot), `speed` (simulation speed multiplier), `comet` (seconds until the first comet), `wild` (force the look for a wildness from 0 to 1; the score itself is unaffected).
+URL parameters for testing: `seed`, `tod` (time of day, 0–1, 0.5 is noon), `zoom` (`close`, `walk` or `planet`), `yaw`, `freeze=1` (stop the clock), `demo=1` (every catalogue species plus a patch of plants round the robot), `speed` (simulation speed multiplier), `comet` (seconds until the first comet), `wild` (force the look for a wildness from 0 to 1; the score itself is unaffected), `rewilded=1` (show the end-of-game celebration).
 
-`npx tsx tools/pacing.ts [minutes]` runs the garden headless from a single plant and reports how far it spreads.
+The game saves to localStorage every 30 seconds and when the page is hidden, one save per seed. `fresh=1` deletes the save and starts again. `save=0` neither loads nor saves, and nor does `demo=1`.
+
+`npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--every 6] [--idle]` plays a whole game headless with a scripted gardener and reports the wildness score every five minutes, then the plants per species. `--idle` plants the starter seeds and leaves the planet alone.
 
 `npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000,move:700:500,Mouse0:80` takes a screenshot in headless Chromium while the dev server is running. Add `--page gallery.html` to shoot the gallery.

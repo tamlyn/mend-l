@@ -135,13 +135,15 @@ Computed in the simulation and used for the colour grade, bioluminescence and th
 - **Diversity**: a Shannon index over species.
 - **Fauna**: which animal types are present, and how many.
 
-Coverage counts against a target of 40% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 12. Fauna counts moths against a target of 30 and hoppers against 8, each kind making up half of the fauna share. The three parts are averaged. All the targets are placeholders until balancing.
+Coverage counts against a target of 25% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 8. Fauna counts moths against a target of 30 and hoppers against 8, each kind making up half of the fauna share. The three parts are averaged.
+
+Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds, leaning towards whichever bar lags, and never uses the grow beam. It rewilds in 66–82 minutes across eight seeds. Left alone, the planet stays a monoculture and stalls at about 30%. Diversity and fauna both fill by about 30 minutes, so the last stretch is coverage alone.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
 ## Save
 
-localStorage, versioned. Saves genomes, plants (position, genome, age, stage), the life field, library, energy, time of day and animals. Autosaves periodically and when the page is hidden. Time only passes while playing.
+localStorage, versioned, one save per seed. Saves genomes, plants (position, genome, age, stage), the life field, library, energy, time of day, comets, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
 
 ## Milestones
 

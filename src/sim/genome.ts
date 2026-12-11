@@ -113,6 +113,17 @@ export function crossover(a: Genome, b: Genome, rng: Rng): Genome {
   return { ...blend(a, b, () => rng.range(0.2, 0.8)), form: a.form };
 }
 
+/** a compact form for saving: traits in TRAITS order, rounded */
+export function encodeGenome(g: Genome): number[] {
+  return TRAITS.map((t) => Math.round(g[t] * 1e4) / 1e4);
+}
+
+export function decodeGenome(values: readonly number[]): Genome {
+  const g = {} as Record<Trait, number>;
+  TRAITS.forEach((t, i) => (g[t] = values[i] ?? 0.5));
+  return g;
+}
+
 function isHue(t: Trait): boolean {
   return t === 'foliageHue' || t === 'accentHue' || t === 'flowerHue';
 }

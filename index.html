@@ -140,6 +140,68 @@
         transform: translateX(-50%);
         text-align: center;
       }
+      #hud .celebration {
+        position: absolute;
+        left: 50%;
+        bottom: 120px;
+        transform: translateX(-50%);
+        width: 360px;
+        padding: 20px 24px;
+        border-radius: 18px;
+        background: #2a1f44e6;
+        text-align: center;
+        pointer-events: auto;
+        animation: rise 1.2s ease-out;
+      }
+      #hud .celebration[hidden] {
+        display: none;
+      }
+      #hud .celebration .label {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8ffff0;
+      }
+      #hud .celebration .title {
+        font-size: 28px;
+        font-weight: 600;
+        margin: 4px 0 8px;
+      }
+      #hud .celebration p {
+        margin: 6px 0;
+        opacity: 0.85;
+      }
+      #hud .celebration .stats {
+        font-size: 14px;
+        opacity: 1;
+      }
+      #hud .celebration .buttons {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 14px;
+      }
+      #hud .celebration button {
+        font: inherit;
+        color: inherit;
+        padding: 8px 16px;
+        border-radius: 10px;
+        border: 1px solid #f0e6f640;
+        background: transparent;
+        cursor: pointer;
+      }
+      #hud .celebration button.primary {
+        background: #8ffff0;
+        color: #1c1430;
+        border-color: transparent;
+        font-weight: 600;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translate(-50%, 20px);
+        }
+      }
       #hud .wildness > .label {
         font-size: 11px;
         letter-spacing: 0.08em;

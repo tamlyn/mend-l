@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Rng } from '../core/Seed';
-import { blend, compatible, crossover, heightFromTrait, mutate, type Genome } from './genome';
+import { blend, compatible, crossover, decodeGenome, encodeGenome, heightFromTrait, mutate, type Genome } from './genome';
 import type { Seed } from './library';
 import { tangentOf, type Planet } from './planet';
 import type { Taxonomy } from './species';
@@ -33,6 +33,18 @@ export interface Plant {
   dropTimer: number;
   /** the other parent of this cycle's seeds, if it's been pollinated */
   pollen: Genome | null;
+}
+
+export interface PlantSave {
+  species: number;
+  genome: number[];
+  dir: number[];
+  growth: number;
+  phase: Phase;
+  phaseTime: number;
+  seeds: number;
+  dropTimer: number;
+  pollen: number[] | null;
 }
 
 export const MAX_PLANTS = 4000;
@@ -103,7 +115,38 @@ export class Garden {
   }
 
   plant(seed: Seed, dir: Vector3): Plant | null {
-    if (this.blocked(dir, seed.genome)) return null;
+    return this.blocked(dir, seed.genome) ? null : this.add(seed, dir);
+  }
+
+  save(): PlantSave[] {
+    return this.plants.map((p) => ({
+      species: p.species,
+      genome: encodeGenome(p.genome),
+      dir: p.dir.toArray().map((v) => Math.round(v * 1e6) / 1e6),
+      growth: p.growth,
+      phase: p.phase,
+      phaseTime: p.phaseTime,
+      seeds: p.seeds,
+      dropTimer: p.dropTimer,
+      pollen: p.pollen && encodeGenome(p.pollen),
+    }));
+  }
+
+  load(saved: PlantSave[]): void {
+    this.plants.length = 0;
+    this.grid.clear();
+    for (const s of saved) {
+      const p = this.add({ species: s.species, genome: decodeGenome(s.genome) }, new Vector3().fromArray(s.dir));
+      p.growth = s.growth;
+      p.phase = s.phase;
+      p.phaseTime = s.phaseTime;
+      p.seeds = s.seeds;
+      p.dropTimer = s.dropTimer;
+      p.pollen = s.pollen && decodeGenome(s.pollen);
+    }
+  }
+
+  private add(seed: Seed, dir: Vector3): Plant {
     const footprint = footprintOf(seed.genome);
     const p: Plant = {
       id: this.plants.length,

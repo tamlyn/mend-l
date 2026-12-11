@@ -17,9 +17,12 @@ import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
 import { CometView } from './render/cometView';
 import { cometMarkers } from './game/waypoints';
+import { clearSave, readSave, writeSave } from './game/save';
 
 /** how close the robot must drive to pick up a landed comet, in metres */
 const COLLECT_RADIUS = 2.5;
+/** seconds between autosaves */
+const AUTOSAVE = 30;
 
 const params = new URLSearchParams(location.search);
 const hooks = installHooks();
@@ -37,13 +40,21 @@ async function boot(): Promise<void> {
   app.appendChild(renderer.domElement);
 
   const seed = Number(params.get('seed') ?? 1);
+  // test setups neither load nor save, so they can't clobber a real game
+  let saving = !params.has('demo') && params.get('save') !== '0';
+  if (params.has('fresh')) clearSave(seed);
+  const saved = saving ? readSave(seed) : null;
   const eco = new Ecosystem(seed, params.has('comet') ? Number(params.get('comet')) : undefined);
+  if (saved) eco.load(saved.eco);
+  else eco.stockStarter();
   const { planet, garden, life, fauna, comets } = eco;
   const scene = new Scene();
   const ground = new Ground(planet, life);
   scene.add(ground.mesh, buildRocks(planet));
 
-  const robot = new Robot(planet, planet.flatSpot(new Vector3(0.15, 0.2, 1), new Rng(seed)));
+  const robot = saved
+    ? new Robot(planet, new Vector3().fromArray(saved.robot.dir), new Vector3().fromArray(saved.robot.heading))
+    : new Robot(planet, planet.flatSpot(new Vector3(0.15, 0.2, 1), new Rng(seed)));
   scene.add(robot.object);
   const rig = new CameraRig(robot, planet.radius);
   const zoom = params.get('zoom');
@@ -54,12 +65,12 @@ async function boot(): Promise<void> {
   const sky = new Sky(scene, planet.radius);
   const tod = params.get('tod');
   if (tod !== null) sky.timeOfDay = Number(tod);
+  else if (saved) sky.timeOfDay = saved.timeOfDay;
   const frozen = params.get('freeze') === '1';
 
   const post = new Post(renderer, scene, rig.camera);
   const input = new Input(renderer.domElement);
 
-  eco.stockStarter();
   if (params.get('demo') === '1') {
     plantDemo(garden, eco.library, eco.taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
     // as if the demo garden had been there a while
@@ -71,8 +82,41 @@ async function boot(): Promise<void> {
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
   const gardener = new Gardener(eco, robot, rig.camera, hud);
+  if (saved) gardener.energy = saved.energy;
   const cometView = new CometView();
-  let lastComet = -1;
+  let lastComet = comets.comets.at(-1)?.id ?? -1;
+  let played = saved?.played ?? 0;
+  let won = saved?.won ?? false;
+  let sinceSave = 0;
+
+  const save = (): void => {
+    if (!saving) return;
+    sinceSave = 0;
+    writeSave(seed, {
+      played,
+      won,
+      energy: gardener.energy,
+      timeOfDay: sky.timeOfDay,
+      robot: { dir: robot.dir.toArray(), heading: robot.heading.toArray() },
+      eco: eco.save(),
+    });
+  };
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
+  addEventListener('pagehide', save);
+
+  const celebrate = (): void => {
+    rig.setLevel('planet');
+    hud.celebrate(
+      { minutes: played / 60, species: eco.wildness.species, animals: eco.wildness.animals },
+      () => {
+        // stop the unload handlers saving the finished game again
+        saving = false;
+        clearSave(seed);
+        location.reload();
+      },
+    );
+  };
+  if (params.get('rewilded') === '1') celebrate();
   scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object, faunaView.object);
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
@@ -118,6 +162,14 @@ async function boot(): Promise<void> {
     ground.sync(life);
     faunaView.sync(fauna, dt * speed);
     const wild = eco.wildness;
+    played += dt * speed;
+    if (!won && wild.score >= 1) {
+      won = true;
+      celebrate();
+      save();
+    }
+    sinceSave += dt;
+    if (sinceSave > AUTOSAVE) save();
     const look = forcedWild ?? wild.score;
     wildnessLevel.value = look;
     post.setWildness(look);
@@ -131,6 +183,8 @@ async function boot(): Promise<void> {
     for (const c of comets.collect(robot.position, COLLECT_RADIUS)) gardener.receive(c.payload);
     cometView.sync(comets, dt * speed);
     hud.setMarkers(cometMarkers(comets, rig.camera, robot.position, innerWidth, innerHeight));
+    // a slow victory lap round the planet while the celebration is up
+    if (hud.celebrating) turn += 0.1;
     rig.update(dt, turn, input.wheelSteps);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);

@@ -39,6 +39,7 @@ export class Hud {
   private readonly markers = el('div', 'markers');
   private readonly pollen = el('div', 'pollen');
   private readonly wildness = el('div', 'wildness');
+  private readonly celebration = el('div', 'celebration');
   private wildnessKey = '';
   private hotbarKey = '';
   private scanKey = '';
@@ -49,7 +50,8 @@ export class Hud {
     const bottom = el('div', 'bottom');
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
-    root.append(this.markers, bottom, this.scan, this.toasts, this.wildness);
+    root.append(this.markers, bottom, this.scan, this.toasts, this.wildness, this.celebration);
+    this.celebration.hidden = true;
     this.wildness.hidden = true;
     this.scan.hidden = true;
   }
@@ -133,6 +135,28 @@ export class Hud {
     );
   }
 
+  get celebrating(): boolean {
+    return !this.celebration.hidden;
+  }
+
+  /** the end of the game: the planet is rewilded */
+  celebrate(stats: { minutes: number; species: number; animals: number }, onRestart: () => void): void {
+    const keep = el('button', 'primary', 'Keep gardening');
+    const restart = el('button', '', 'Start again');
+    keep.addEventListener('click', () => (this.celebration.hidden = true));
+    restart.addEventListener('click', onRestart);
+    const buttons = el('div', 'buttons');
+    buttons.append(keep, restart);
+    this.celebration.replaceChildren(
+      el('div', 'label', 'Rewilded'),
+      el('div', 'title', 'The planet is alive'),
+      el('p', 'stats', `${duration(stats.minutes)} · ${stats.species} species · ${stats.animals} animals`),
+      el('p', '', 'It can look after itself now.'),
+      buttons,
+    );
+    this.celebration.hidden = false;
+  }
+
   setHint(text: string | null): void {
     if (this.hint.textContent !== (text ?? '')) this.hint.textContent = text ?? '';
   }
@@ -143,6 +167,12 @@ export class Hud {
     setTimeout(() => t.classList.add('gone'), 2200);
     setTimeout(() => t.remove(), 3000);
   }
+}
+
+function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 
 /** a labelled bar from 0 to 1 */

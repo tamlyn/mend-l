@@ -63,6 +63,11 @@ export interface Moth {
   wander: Vector3;
 }
 
+export interface FaunaSave {
+  flocks: { home: number[]; moths: number[][] }[];
+  hoppers: { dir: number[]; home: number[] }[];
+}
+
 export interface Hopper {
   readonly id: number;
   /** unit vector from the planet's centre, between hops' ends while mid-hop */
@@ -101,7 +106,7 @@ export class Fauna {
   pollinated = 0;
   /** seeds hoppers have planted */
   sown = 0;
-  private flocks: Vector3[] = [];
+  private readonly flocks: Vector3[] = [];
   private nextId = 0;
   private timer = CHECK;
 
@@ -136,24 +141,8 @@ export class Fauna {
     });
     if (!p) return false;
     const home = p.dir.clone();
-    this.flocks.push(home);
-    for (let i = 0; i < FLOCK_SIZE; i++) {
-      const dir = this.offset(home, this.rng.range(0.5, 2.5));
-      this.moths.push({
-        id: this.nextId++,
-        dir,
-        velocity: new Vector3(),
-        altitude: 0,
-        home,
-        target: null,
-        feeding: 0,
-        pollen: null,
-        // staggered so they don't all rise at once
-        emerged: -i * 0.15,
-        last: null,
-        wander: dir.clone(),
-      });
-    }
+    // staggered so they don't all rise at once
+    this.addFlock(home, Array.from({ length: FLOCK_SIZE }, () => this.offset(home, this.rng.range(0.5, 2.5))), (i) => -i * 0.15);
     return true;
   }
 
@@ -171,7 +160,47 @@ export class Fauna {
       return plants >= COVER_PLANTS && species.size >= COVER_SPECIES;
     });
     if (!p) return false;
-    const dir = this.offset(p.dir, p.footprint + 1);
+    this.addHopper(this.offset(p.dir, p.footprint + 1), p.dir.clone(), 0);
+    return true;
+  }
+
+  /** where the animals are; what they were doing starts afresh on load */
+  save(): FaunaSave {
+    const vec = (v: Vector3): number[] => v.toArray().map((x) => Math.round(x * 1e6) / 1e6);
+    return {
+      flocks: this.flocks.map((home) => ({ home: vec(home), moths: this.moths.filter((m) => m.home === home).map((m) => vec(m.dir)) })),
+      hoppers: this.hoppers.map((h) => ({ dir: vec(h.dir), home: vec(h.home) })),
+    };
+  }
+
+  load(saved: FaunaSave): void {
+    this.moths.length = this.hoppers.length = this.flocks.length = 0;
+    const vec = (a: number[]): Vector3 => new Vector3().fromArray(a).normalize();
+    for (const f of saved.flocks) this.addFlock(vec(f.home), f.moths.map(vec), () => 1);
+    for (const h of saved.hoppers) this.addHopper(vec(h.dir), vec(h.home), 1);
+  }
+
+  private addFlock(home: Vector3, dirs: Vector3[], emerged: (i: number) => number): void {
+    this.flocks.push(home);
+    dirs.forEach((dir, i) => {
+      const e = emerged(i);
+      this.moths.push({
+        id: this.nextId++,
+        dir,
+        velocity: new Vector3(),
+        altitude: e >= 1 ? CRUISE : 0,
+        home,
+        target: null,
+        feeding: 0,
+        pollen: null,
+        emerged: e,
+        last: null,
+        wander: dir.clone(),
+      });
+    });
+  }
+
+  private addHopper(dir: Vector3, home: Vector3, emerged: number): void {
     this.hoppers.push({
       id: this.nextId++,
       dir,
@@ -179,15 +208,14 @@ export class Fauna {
       from: dir.clone(),
       to: dir.clone(),
       hop: 1,
-      rest: EMERGE,
-      home: p.dir.clone(),
+      rest: emerged >= 1 ? 0.5 : EMERGE,
+      home,
       target: null,
       seed: null,
       goal: null,
       tries: 0,
-      emerged: 0,
+      emerged,
     });
-    return true;
   }
 
   /** the first of a random sample of plants that passes `test` */

@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
-import { Comets, type Payload } from './comets';
-import { Fauna } from './fauna';
-import { Garden } from './garden';
+import { Comets, type CometsSave, type Payload } from './comets';
+import { Fauna, type FaunaSave } from './fauna';
+import { Garden, type PlantSave } from './garden';
 import { SeedLibrary } from './library';
 import { LifeField } from './life';
 import { Planet } from './planet';
@@ -11,6 +11,16 @@ import { Taxonomy, type Species } from './species';
 import { wildness, type Wildness } from './wildness';
 
 export type Arrival = 'moths' | 'hopper';
+
+export interface EcosystemSave {
+  species: { name: string; genome: number[] }[];
+  plants: PlantSave[];
+  library: [species: number, genomes: number[][]][];
+  /** the life field's samples as base64 float32s */
+  life: string;
+  fauna: FaunaSave;
+  comets: CometsSave;
+}
 
 /**
  * Everything simulated on one planet, ticked together. The game, saves and
@@ -59,6 +69,26 @@ export class Ecosystem {
     return this.fauna.update(dt);
   }
 
+  save(): EcosystemSave {
+    return {
+      species: this.taxonomy.save(),
+      plants: this.garden.save(),
+      library: this.library.save(),
+      life: toBase64(new Uint8Array(this.life.life.buffer)),
+      fauna: this.fauna.save(),
+      comets: this.comets.save(),
+    };
+  }
+
+  load(saved: EcosystemSave): void {
+    this.taxonomy.load(saved.species);
+    this.garden.load(saved.plants);
+    this.library.load(saved.library);
+    this.life.load(new Float32Array(fromBase64(saved.life).buffer));
+    this.fauna.load(saved.fauna);
+    this.comets.load(saved.comets);
+  }
+
   /** adds a comet's seeds to the library; returns their species, or null for energy */
   unpack(payload: Payload): Species | null {
     if (payload.kind === 'energy') return null;
@@ -79,4 +109,14 @@ export class Ecosystem {
     }
     return this.wild;
   }
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array {
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }

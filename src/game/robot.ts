@@ -51,9 +51,11 @@ export class Robot {
   constructor(
     private readonly planet: Planet,
     start: Vector3,
+    heading?: Vector3,
   ) {
     this.dir = start.clone().normalize();
-    tangentOf(this.dir, this.heading);
+    if (heading) this.heading.copy(heading).addScaledVector(this.dir, -heading.dot(this.dir)).normalize();
+    else tangentOf(this.dir, this.heading);
     this.build();
     this.place(0);
   }

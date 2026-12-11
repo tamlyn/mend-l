@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import type { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
-import { mutate, type Genome } from './genome';
+import { decodeGenome, encodeGenome, mutate, type Genome } from './genome';
 import { randomDir, tangentOf, type Planet } from './planet';
 
 export type Payload =
@@ -20,6 +20,18 @@ export interface Comet {
   /** seconds since it appeared */
   age: number;
   readonly flight: number;
+}
+
+type SavedPayload =
+  | { kind: 'seeds'; name: string; genome: number[]; count: number; discovery: boolean }
+  | { kind: 'energy'; amount: number };
+
+export interface CometsSave {
+  nextId: number;
+  timer: number;
+  released: number;
+  energyStreak: number;
+  comets: { id: number; dir: number[]; start: number[]; payload: SavedPayload; age: number }[];
 }
 
 const FLIGHT = 7;
@@ -68,6 +80,43 @@ export class Comets {
     const got = this.comets.filter((c) => this.landed(c) && c.target.distanceTo(pos) < radius);
     for (const c of got) this.comets.splice(this.comets.indexOf(c), 1);
     return got;
+  }
+
+  save(): CometsSave {
+    return {
+      nextId: this.nextId,
+      timer: this.timer,
+      released: this.released,
+      energyStreak: this.energyStreak,
+      comets: this.comets.map((c) => ({
+        id: c.id,
+        dir: c.dir.toArray(),
+        start: c.start.toArray(),
+        payload: c.payload.kind === 'seeds' ? { ...c.payload, genome: encodeGenome(c.payload.genome) } : c.payload,
+        age: c.age,
+      })),
+    };
+  }
+
+  load(saved: CometsSave): void {
+    this.nextId = saved.nextId;
+    this.timer = saved.timer;
+    this.released = saved.released;
+    this.energyStreak = saved.energyStreak;
+    this.comets.length = 0;
+    for (const c of saved.comets) {
+      const dir = new Vector3().fromArray(c.dir).normalize();
+      const payload: Payload = c.payload.kind === 'seeds' ? { ...c.payload, genome: decodeGenome(c.payload.genome) } : c.payload;
+      this.comets.push({
+        id: c.id,
+        dir,
+        target: this.planet.surfacePoint(dir),
+        start: new Vector3().fromArray(c.start),
+        payload,
+        age: c.age,
+        flight: FLIGHT,
+      });
+    }
   }
 
   private launch(near: Vector3 | null): void {
