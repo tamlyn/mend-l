@@ -14,7 +14,7 @@ const ALIVE = 0.5;
 
 /** how far around itself a plant brings the ground to life, in metres */
 export function lifeReach(p: Plant): number {
-  return (1.2 + p.height * 0.6) * (0.3 + 0.7 * p.growth);
+  return (2 + p.height * 0.8) * (0.3 + 0.7 * p.growth);
 }
 
 /**

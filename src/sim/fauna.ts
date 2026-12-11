@@ -277,7 +277,7 @@ export class Fauna {
   private land(h: Hopper): void {
     h.rest = this.rng.range(0.15, 0.5);
     if (h.seed && h.goal && this.metres(h.dir, h.goal) < 1) {
-      if (this.garden.plant(h.seed, h.dir)) {
+      if (this.garden.sow(h.seed, h.dir)) {
         this.sown++;
         h.seed = null;
         h.goal = null;

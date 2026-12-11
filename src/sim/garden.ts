@@ -40,8 +40,14 @@ const CELL = 5;
 /** chance a dropped seed takes root */
 const GERMINATION = 0.5;
 /** a dropped seed fails with this many of its own species within KIN_RADIUS */
-const MAX_KIN = 4;
+const MAX_KIN = 2;
 const KIN_RADIUS = 4;
+/**
+ * A seed sown by nature fails with this many plants of any species within
+ * KIN_RADIUS, so wild spread pushes outwards rather than packing ground
+ * that's already alive. The player can still plant densely by hand.
+ */
+const MAX_NEIGHBORS = 4;
 const MUTATION = 0.02;
 /**
  * How far each self-sown generation is pulled back towards its species'
@@ -128,6 +134,17 @@ export class Garden {
     cell.push(p);
     this.grid.set(key, cell);
     return p;
+  }
+
+  /**
+   * Sow a seed the way nature does, which fails on ground that's already
+   * crowded. Returns the new plant, or null.
+   */
+  sow(seed: Seed, dir: Vector3): Plant | null {
+    const pos = this.planet.surfacePoint(dir, _p);
+    let neighbors = 0;
+    for (const _ of this.near(pos, KIN_RADIUS)) if (++neighbors >= MAX_NEIGHBORS) return null;
+    return this.plant(seed, dir);
   }
 
   /** take a seeding plant's seeds and start its cycle again */
@@ -239,7 +256,7 @@ export class Garden {
     let kin = 0;
     for (const other of this.near(pos, KIN_RADIUS)) if (other.species === p.species) kin++;
     if (kin >= MAX_KIN) return;
-    this.plant(seed, _d);
+    this.sow(seed, _d);
   }
 
   /** a hybrid if the plant was pollinated, otherwise a near-copy of its parent */

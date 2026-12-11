@@ -18,7 +18,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.blob, height: 0.15, girth: 0.4, branching: 0.4, canopy: 0.6,
       foliageHue: 0.47, accentHue: 0.95, flowerHue: 0.02, flowerSize: 0.5,
-      nectar: 0.4, growthRate: 0.7, spread: 0.4, seedCount: 0.5, glow: 0.2,
+      nectar: 0.4, growthRate: 0.65, spread: 0.4, seedCount: 0.4, glow: 0.2,
     }),
   },
   {
@@ -26,7 +26,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.spire, height: 0.7, girth: 0.3, branching: 0.6, canopy: 0.5,
       foliageHue: 0.74, accentHue: 0.88, flowerHue: 0.92, flowerSize: 0.3,
-      nectar: 0.5, growthRate: 0.4, spread: 0.3, seedCount: 0.4, glow: 0.4,
+      nectar: 0.5, growthRate: 0.5, spread: 0.4, seedCount: 0.5, glow: 0.4,
     }),
   },
   {
@@ -34,7 +34,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.fan, height: 0.3, girth: 0.3, branching: 0.6, canopy: 0.5,
       foliageHue: 0.02, accentHue: 0.5, flowerHue: 0.14, flowerSize: 0.6,
-      nectar: 0.7, growthRate: 0.6, spread: 0.5, seedCount: 0.6, glow: 0.3,
+      nectar: 0.7, growthRate: 0.55, spread: 0.45, seedCount: 0.45, glow: 0.3,
     }),
   },
   {
@@ -42,7 +42,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.bulb, height: 0.35, girth: 0.6, branching: 0.5, canopy: 0.5,
       foliageHue: 0.9, accentHue: 0.48, flowerHue: 0.55, flowerSize: 0.4,
-      nectar: 0.3, growthRate: 0.5, spread: 0.6, seedCount: 0.7, glow: 0.6,
+      nectar: 0.3, growthRate: 0.5, spread: 0.5, seedCount: 0.5, glow: 0.6,
     }),
   },
   {
@@ -50,7 +50,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.blob, height: 0.85, girth: 0.7, branching: 0.8, canopy: 0.8,
       foliageHue: 0.03, accentHue: 0.72, flowerHue: 0.8, flowerSize: 0.6,
-      nectar: 0.6, growthRate: 0.3, spread: 0.3, seedCount: 0.3, glow: 0.2,
+      nectar: 0.6, growthRate: 0.4, spread: 0.4, seedCount: 0.5, glow: 0.2,
     }),
   },
   {
@@ -58,7 +58,7 @@ export const CATALOGUE: CatalogueSpecies[] = [
     genome: genome({
       form: form.fan, height: 0.55, girth: 0.2, branching: 0.9, canopy: 0.1,
       foliageHue: 0.5, accentHue: 0.6, flowerHue: 0.48, flowerSize: 0.2,
-      nectar: 0.5, growthRate: 0.6, spread: 0.5, seedCount: 0.5, glow: 0.9,
+      nectar: 0.5, growthRate: 0.55, spread: 0.45, seedCount: 0.45, glow: 0.9,
     }),
   },
 ];

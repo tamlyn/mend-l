@@ -10,24 +10,16 @@ import { wildnessLevel } from './render/world';
 import { Post } from './render/post';
 import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
-import { CATALOGUE } from './sim/catalogue';
-import { Garden } from './sim/garden';
-import { SeedLibrary } from './sim/library';
-import { Taxonomy } from './sim/species';
-import { LifeField } from './sim/life';
-import { wildness } from './sim/wildness';
-import { Fauna } from './sim/fauna';
+import { Ecosystem } from './sim/ecosystem';
 import { FaunaView } from './render/faunaView';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
 import { CometView } from './render/cometView';
-import { Comets } from './sim/comets';
 import { cometMarkers } from './game/waypoints';
 
 /** how close the robot must drive to pick up a landed comet, in metres */
 const COLLECT_RADIUS = 2.5;
-import { Planet } from './sim/planet';
 
 const params = new URLSearchParams(location.search);
 const hooks = installHooks();
@@ -45,9 +37,9 @@ async function boot(): Promise<void> {
   app.appendChild(renderer.domElement);
 
   const seed = Number(params.get('seed') ?? 1);
-  const planet = new Planet(seed);
+  const eco = new Ecosystem(seed, params.has('comet') ? Number(params.get('comet')) : undefined);
+  const { planet, garden, life, fauna, comets } = eco;
   const scene = new Scene();
-  const life = new LifeField(planet);
   const ground = new Ground(planet, life);
   scene.add(ground.mesh, buildRocks(planet));
 
@@ -67,28 +59,18 @@ async function boot(): Promise<void> {
   const post = new Post(renderer, scene, rig.camera);
   const input = new Input(renderer.domElement);
 
-  const taxonomy = new Taxonomy();
-  const garden = new Garden(planet, new Rng(seed ^ 0x9a4d), taxonomy);
-  const library = new SeedLibrary(taxonomy);
-  const starter = CATALOGUE[0]!;
-  library.add({ species: taxonomy.register(starter.name, starter.genome).id, genome: starter.genome }, 5);
+  eco.stockStarter();
   if (params.get('demo') === '1') {
-    plantDemo(garden, library, taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
+    plantDemo(garden, eco.library, eco.taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
     // as if the demo garden had been there a while
     life.update(60, garden.plants);
   }
   /** overrides the wildness the look is driven by, for testing */
   const forcedWild = parseWild(params.get('wild'));
-  const fauna = new Fauna(planet, garden, new Rng(seed ^ 0xfa07));
   const faunaView = new FaunaView(planet);
-  const census = () => ({ moths: fauna.moths.length, hoppers: fauna.hoppers.length });
-  let wild = wildness(garden.plants, life.coverage, census());
-  /** wildness only changes when life spreads, plants are added or animals arrive */
-  let wildKey = '';
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
-  const gardener = new Gardener(planet, garden, library, taxonomy, robot, rig.camera, hud);
-  const comets = new Comets(planet, new Rng(seed ^ 0xc0e7), params.has('comet') ? Number(params.get('comet')) : undefined);
+  const gardener = new Gardener(eco, robot, rig.camera, hud);
   const cometView = new CometView();
   let lastComet = -1;
   scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object, faunaView.object);
@@ -129,23 +111,16 @@ async function boot(): Promise<void> {
     if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
     robot.update(dt, throttle, steer);
     gardener.update(dt, input);
-    garden.update(dt * speed);
-    gardenView.sync(garden);
-    life.update(dt * speed, garden.plants);
-    ground.sync(life);
-    for (const kind of fauna.update(dt * speed)) {
+    for (const kind of eco.update(dt * speed, robot.dir)) {
       hud.toast(kind === 'moths' ? 'Moths have risen from the ground' : 'A hopper has come up out of the ground');
     }
+    gardenView.sync(garden);
+    ground.sync(life);
     faunaView.sync(fauna, dt * speed);
-    const key = `${life.version}:${garden.plants.length}:${fauna.moths.length}:${fauna.hoppers.length}`;
-    if (key !== wildKey) {
-      wildKey = key;
-      wild = wildness(garden.plants, life.coverage, census());
-    }
+    const wild = eco.wildness;
     const look = forcedWild ?? wild.score;
     wildnessLevel.value = look;
     post.setWildness(look);
-    comets.update(dt * speed, robot.dir);
     const newest = comets.comets.at(-1);
     if (newest && newest.id > lastComet) {
       lastComet = newest.id;

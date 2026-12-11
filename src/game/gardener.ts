@@ -5,6 +5,7 @@ import { plantColors } from '../render/plants';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
 import type { Payload } from '../sim/comets';
+import type { Ecosystem } from '../sim/ecosystem';
 import type { SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
 import type { Taxonomy } from '../sim/species';
@@ -47,17 +48,23 @@ export class Gardener {
   /** species already announced */
   private known: number;
 
+  private readonly planet: Planet;
+  private readonly garden: Garden;
+  private readonly library: SeedLibrary;
+  private readonly taxonomy: Taxonomy;
+
   constructor(
-    private readonly planet: Planet,
-    private readonly garden: Garden,
-    private readonly library: SeedLibrary,
-    private readonly taxonomy: Taxonomy,
+    private readonly eco: Ecosystem,
     private readonly robot: Robot,
     private readonly camera: Camera,
     private readonly hud: Hud,
   ) {
+    this.planet = eco.planet;
+    this.garden = eco.garden;
+    this.library = eco.library;
+    this.taxonomy = eco.taxonomy;
     hud.onSelect = (id) => (this.selected = id);
-    this.known = taxonomy.species.length;
+    this.known = eco.taxonomy.species.length;
   }
 
   /** unpack a comet's cargo */
@@ -67,11 +74,8 @@ export class Gardener {
       this.hud.toast(`+${payload.amount} energy`);
       return;
     }
-    const species = payload.discovery
-      ? this.taxonomy.register(payload.name, payload.genome)
-      : this.taxonomy.classify(payload.genome);
-    this.library.add({ species: species.id, genome: payload.genome }, payload.count);
-    this.hud.toast(`+${payload.count} ${species.name} seeds`);
+    const species = this.eco.unpack(payload);
+    this.hud.toast(`+${payload.count} ${species?.name} seeds`);
   }
 
   update(dt: number, input: Input): void {

@@ -1,9 +1,9 @@
 import type { Plant } from './garden';
 
 /** share of the planet that counts as fully covered */
-export const TARGET_COVERAGE = 0.4;
+export const TARGET_COVERAGE = 0.25;
 /** effective number of species that counts as fully diverse */
-export const TARGET_SPECIES = 12;
+export const TARGET_SPECIES = 8;
 export const TARGET_MOTHS = 30;
 export const TARGET_HOPPERS = 8;
 
