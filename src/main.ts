@@ -16,6 +16,8 @@ import { SeedLibrary } from './sim/library';
 import { Taxonomy } from './sim/species';
 import { LifeField } from './sim/life';
 import { wildness } from './sim/wildness';
+import { Fauna } from './sim/fauna';
+import { FaunaView } from './render/faunaView';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
@@ -77,8 +79,11 @@ async function boot(): Promise<void> {
   }
   /** overrides the wildness the look is driven by, for testing */
   const forcedWild = parseWild(params.get('wild'));
-  let wild = wildness(garden.plants, life.coverage);
-  /** wildness only changes when life spreads or plants are added */
+  const fauna = new Fauna(planet, garden, new Rng(seed ^ 0xfa07));
+  const faunaView = new FaunaView(planet);
+  const census = () => ({ moths: fauna.moths.length, hoppers: fauna.hoppers.length });
+  let wild = wildness(garden.plants, life.coverage, census());
+  /** wildness only changes when life spreads, plants are added or animals arrive */
   let wildKey = '';
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
@@ -86,7 +91,7 @@ async function boot(): Promise<void> {
   const comets = new Comets(planet, new Rng(seed ^ 0xc0e7), params.has('comet') ? Number(params.get('comet')) : undefined);
   const cometView = new CometView();
   let lastComet = -1;
-  scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object);
+  scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object, faunaView.object);
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
 
@@ -128,10 +133,14 @@ async function boot(): Promise<void> {
     gardenView.sync(garden);
     life.update(dt * speed, garden.plants);
     ground.sync(life);
-    const key = `${life.version}:${garden.plants.length}`;
+    for (const kind of fauna.update(dt * speed)) {
+      hud.toast(kind === 'moths' ? 'Moths have risen from the ground' : 'A hopper has come up out of the ground');
+    }
+    faunaView.sync(fauna, dt * speed);
+    const key = `${life.version}:${garden.plants.length}:${fauna.moths.length}:${fauna.hoppers.length}`;
     if (key !== wildKey) {
       wildKey = key;
-      wild = wildness(garden.plants, life.coverage);
+      wild = wildness(garden.plants, life.coverage, census());
     }
     const look = forcedWild ?? wild.score;
     wildnessLevel.value = look;

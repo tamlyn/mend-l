@@ -129,6 +129,7 @@ export class Hud {
       el('div', 'score', `${Math.round(w.score * 100)}%`),
       traitRow('Cover', w.coverage, `${Math.round(w.coverage * 100)}%`),
       traitRow('Diversity', w.diversity, `${w.species} species`),
+      traitRow('Fauna', w.fauna, w.animals === 1 ? '1 animal' : `${w.animals} animals`),
     );
   }
 

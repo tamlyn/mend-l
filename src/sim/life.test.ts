@@ -63,11 +63,19 @@ describe('LifeField', () => {
 describe('wildness', () => {
   it('rewards an even mix of species over a monoculture', () => {
     const plants = (species: number[]) => species.map((s) => ({ species: s }));
-    const mono = wildness(plants([0, 0, 0, 0, 0, 0]), 0.2);
-    const mixed = wildness(plants([0, 1, 2, 3, 4, 5]), 0.2);
+    const none = { moths: 0, hoppers: 0 };
+    const mono = wildness(plants([0, 0, 0, 0, 0, 0]), 0.2, none);
+    const mixed = wildness(plants([0, 1, 2, 3, 4, 5]), 0.2, none);
     expect(mono.diversity).toBe(0);
     expect(mixed.diversity).toBeGreaterThan(0.4);
     expect(mixed.score).toBeGreaterThan(mono.score);
     expect(mono.coverage).toBeCloseTo(0.5);
+  });
+
+  it('counts both kinds of animal, each up to its target', () => {
+    const plants = [{ species: 0 }];
+    expect(wildness(plants, 0, { moths: 0, hoppers: 0 }).fauna).toBe(0);
+    expect(wildness(plants, 0, { moths: 1000, hoppers: 0 }).fauna).toBe(0.5);
+    expect(wildness(plants, 0, { moths: 1000, hoppers: 1000 }).fauna).toBe(1);
   });
 });

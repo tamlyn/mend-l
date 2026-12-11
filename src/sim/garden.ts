@@ -139,6 +139,13 @@ export class Garden {
     return seeds;
   }
 
+  /** one seed from a seeding plant, as an animal would take it */
+  takeSeed(p: Plant): Seed | null {
+    if (p.phase !== 'seeding' || p.seeds === 0) return null;
+    p.seeds--;
+    return this.offspring(p);
+  }
+
   /** why `pollen` can't fertilise this plant, or null if it can */
   unpollinatable(p: Plant, pollen: Genome): string | null {
     if (p.phase !== 'flowering') return 'Not in flower';
@@ -187,14 +194,15 @@ export class Garden {
     }
   }
 
-  /** plants whose centre is within `radius` of `pos` (radius at most one cell) */
+  /** plants whose centre is within `radius` of `pos` */
   *near(pos: Vector3, radius: number): Generator<Plant> {
+    const n = Math.ceil(radius / CELL);
     const cx = Math.floor(pos.x / CELL);
     const cy = Math.floor(pos.y / CELL);
     const cz = Math.floor(pos.z / CELL);
-    for (let x = cx - 1; x <= cx + 1; x++) {
-      for (let y = cy - 1; y <= cy + 1; y++) {
-        for (let z = cz - 1; z <= cz + 1; z++) {
+    for (let x = cx - n; x <= cx + n; x++) {
+      for (let y = cy - n; y <= cy + n; y++) {
+        for (let z = cz - n; z <= cz + n; z++) {
           for (const p of this.grid.get(`${x},${y},${z}`) ?? []) {
             if (p.position.distanceTo(pos) <= radius) yield p;
           }

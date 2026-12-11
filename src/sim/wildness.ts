@@ -4,6 +4,8 @@ import type { Plant } from './garden';
 export const TARGET_COVERAGE = 0.4;
 /** effective number of species that counts as fully diverse */
 export const TARGET_SPECIES = 12;
+export const TARGET_MOTHS = 30;
+export const TARGET_HOPPERS = 8;
 
 export interface Wildness {
   /** 0 to 1; 1 means rewilded */
@@ -14,14 +16,23 @@ export interface Wildness {
   diversity: number;
   /** species with at least one plant */
   species: number;
+  /** 0 to 1, against the targets for each kind of animal */
+  fauna: number;
+  animals: number;
+}
+
+export interface FaunaCount {
+  moths: number;
+  hoppers: number;
 }
 
 /**
  * How wild the planet is. Diversity is the effective number of species
  * (the exponential of the Shannon index), so a handful of plants of a rare
- * species counts for less than an even mix.
+ * species counts for less than an even mix. Each kind of animal counts for
+ * half of the fauna share, so having both matters more than lots of one.
  */
-export function wildness(plants: readonly Pick<Plant, 'species'>[], coverage: number): Wildness {
+export function wildness(plants: readonly Pick<Plant, 'species'>[], coverage: number, fauna: FaunaCount): Wildness {
   const counts = new Map<number, number>();
   for (const p of plants) counts.set(p.species, (counts.get(p.species) ?? 0) + 1);
   let shannon = 0;
@@ -32,5 +43,13 @@ export function wildness(plants: readonly Pick<Plant, 'species'>[], coverage: nu
   const effective = Math.exp(shannon);
   const cover = Math.min(1, coverage / TARGET_COVERAGE);
   const diversity = Math.min(1, (effective - 1) / (TARGET_SPECIES - 1));
-  return { score: (cover + diversity) / 2, coverage: cover, diversity, species: counts.size };
+  const animals = (Math.min(1, fauna.moths / TARGET_MOTHS) + Math.min(1, fauna.hoppers / TARGET_HOPPERS)) / 2;
+  return {
+    score: (cover + diversity + animals) / 3,
+    coverage: cover,
+    diversity,
+    species: counts.size,
+    fauna: animals,
+    animals: fauna.moths + fauna.hoppers,
+  };
 }

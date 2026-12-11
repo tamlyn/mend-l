@@ -122,6 +122,11 @@ Where animals come from is left as a mystery for later. For now they rise out of
 
 Animals are simple steering agents in the simulation. The player can watch them but not interact.
 
+Arrival is checked every few seconds against a sample of plants, so the cost doesn't grow with the garden:
+
+- A flock of moths rises where flowering plants within 8 m add up to enough nectar, away from other flocks. Each moth forages within 14 m of where its flock rose, favouring high-nectar flowers. A flower that's already been pollinated, by hand or by moth, keeps its cross, so moths never undo the player's breeding.
+- A hopper comes up beside a mature plant with at least 20 plants of 3 or more species within 10 m. It takes seeds from seeding plants near its home and buries each one 15–35 m away, retrying nearby if the spot is blocked.
+
 ## Wildness score
 
 Computed in the simulation and used for the colour grade, bioluminescence and the win condition:
@@ -130,7 +135,7 @@ Computed in the simulation and used for the colour grade, bioluminescence and th
 - **Diversity**: a Shannon index over species.
 - **Fauna**: which animal types are present, and how many.
 
-Coverage counts against a target of 40% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 12. Fauna joins in milestone 7. All the targets are placeholders until balancing.
+Coverage counts against a target of 40% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 12. Fauna counts moths against a target of 30 and hoppers against 8, each kind making up half of the fauna share. The three parts are averaged. All the targets are placeholders until balancing.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
