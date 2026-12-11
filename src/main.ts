@@ -282,7 +282,7 @@ async function boot(): Promise<void> {
     post.setWildness(look);
     rig.update(dt, turn, mode === 'play' ? input.wheelSteps : 0);
     if (!frozen) sky.advance(dt);
-    sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);
+    sky.update(robot.position, rig.camera.position, rig.altitude);
     hud.setWildness(mode === 'play' && rig.levelName === 'planet' ? wild : null);
     post.render();
     input.endFrame();

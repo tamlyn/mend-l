@@ -1,20 +1,21 @@
 import {
   AdditiveBlending,
+  AmbientLight,
   BackSide,
   Color,
   DirectionalLight,
   Fog,
-  HemisphereLight,
   Matrix3,
   Mesh,
   SphereGeometry,
   Vector3,
   type Scene,
 } from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import {
   abs,
   cameraPosition,
+  clamp,
   dot,
   float,
   floor,
@@ -22,6 +23,7 @@ import {
   length,
   max,
   mix,
+  normalize,
   normalWorld,
   positionWorld,
   pow,
@@ -30,7 +32,7 @@ import {
   uniform,
   vec3,
 } from 'three/tsl';
-import { sunDirection } from './world';
+import { sunDirection, sunElevationHere } from './world';
 import { smoothstep as smooth } from '../sim/planet';
 
 interface Palette {
@@ -92,6 +94,21 @@ function paletteAt(elevation: number, out: Palette): Palette {
   return out;
 }
 
+/** the same piecewise-linear lookup as `paletteAt`, built as a shader node */
+function paletteNode(elevation: Node<'float'>, pick: (p: Palette) => Color): Node<'vec3'> {
+  const at = (i: number) => {
+    const c = pick((KEYS[i] as [number, Palette])[1]);
+    return vec3(c.r, c.g, c.b);
+  };
+  let out: Node<'vec3'> = at(0);
+  for (let i = 0; i < KEYS.length - 1; i++) {
+    const e0 = (KEYS[i] as [number, Palette])[0];
+    const e1 = (KEYS[i + 1] as [number, Palette])[0];
+    out = mix(out, at(i + 1), clamp(elevation.sub(e0).div(e1 - e0), 0, 1));
+  }
+  return out;
+}
+
 const SPACE = new Color('#05040c');
 /** a full day–night cycle, in seconds */
 export const DAY_LENGTH = 7 * 60;
@@ -101,6 +118,12 @@ const SHADOW_EXTENT = 22;
 /**
  * Sky dome, stars, sun, ambient light and fog. The planet spins, but it's
  * simpler to hold the planet still and swing the sun and stars around it.
+ *
+ * Lighting is worked out per fragment from that point's own sun elevation, so
+ * one side of the planet is in day while the other is in night. The dome and
+ * fog are what the camera sees, so they follow the sun's height above the
+ * planet's visible edge, which on a planet this small sits well below the
+ * camera's horizontal.
  */
 export class Sky {
   /** fraction of a day; 0.25 is sunrise and 0.5 is noon at the spawn point */
@@ -109,23 +132,41 @@ export class Sky {
   readonly fog: Fog;
 
   private readonly sun = new DirectionalLight();
-  private readonly ambient = new HemisphereLight();
+  private readonly ambient = new AmbientLight();
   private readonly dome: Mesh;
   private readonly halo: Mesh;
   private readonly pal = palette('#000', '#000', '#000', 0, '#000', '#000', 0, 0);
+  private readonly camUp = new Vector3();
 
   private readonly uZenith = uniform(new Color());
   private readonly uHorizon = uniform(new Color());
   private readonly uSunColor = uniform(new Color());
   private readonly uSunDir = uniform(new Vector3());
   private readonly uUp = uniform(new Vector3(0, 1, 0));
+  /** sine of how far the planet's edge sits below the camera's horizontal */
+  private readonly uHorizonDip = uniform(0);
   private readonly uStars = uniform(0);
   private readonly uSpace = uniform(0);
   private readonly uStarRotation = uniform(new Matrix3());
 
-  constructor(scene: Scene, planetRadius: number) {
+  constructor(
+    scene: Scene,
+    private readonly planetRadius: number,
+  ) {
     this.fog = new Fog(0x000000, 30, 120);
     scene.fog = this.fog;
+
+    // three's analytic lights use a `colorNode` in place of colour × intensity
+    // when one is set; it isn't in the typings
+    const elevation = sunElevationHere();
+    Object.assign(this.sun, { colorNode: paletteNode(elevation, (p) => p.sun.clone().multiplyScalar(p.sunIntensity)) });
+    const skyLight = paletteNode(elevation, (p) => p.ambientSky.clone().multiplyScalar(p.ambientIntensity));
+    const groundLight = paletteNode(elevation, (p) => p.ambientGround.clone().multiplyScalar(p.ambientIntensity));
+    const upness = dot(normalWorld, normalize(positionWorld)).mul(0.5).add(0.5);
+    // from space the night side should read as night
+    Object.assign(this.ambient, {
+      colorNode: mix(groundLight, skyLight, upness).mul(float(1).sub(this.uSpace.mul(0.75))),
+    });
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -153,25 +194,21 @@ export class Sky {
 
   /**
    * @param focus the point the shadows should cover (the robot)
-   * @param up the local up at the focus
    * @param altitude camera height above the surface, used to fade the
    *   atmosphere out as the camera pulls back into space
    */
-  update(focus: Vector3, up: Vector3, cameraPos: Vector3, altitude: number): void {
+  update(focus: Vector3, cameraPos: Vector3, altitude: number): void {
     const a = (this.timeOfDay - 0.5) * Math.PI * 2;
     this.sunDir.set(Math.sin(a), AXIAL_TILT, Math.cos(a)).normalize();
-    const p = paletteAt(up.dot(this.sunDir), this.pal);
+    const camDistance = cameraPos.length();
+    this.camUp.copy(cameraPos).divideScalar(camDistance);
+    const dip = Math.acos(Math.min(1, this.planetRadius / camDistance));
+    const sunAngle = Math.asin(Math.max(-1, Math.min(1, this.camUp.dot(this.sunDir)))) + dip;
+    const p = paletteAt(Math.sin(Math.min(sunAngle, Math.PI / 2)), this.pal);
     const space = smooth(25, 120, altitude);
 
-    this.sun.color.copy(p.sun);
-    this.sun.intensity = p.sunIntensity;
     this.sun.position.copy(focus).addScaledVector(this.sunDir, 80);
     this.sun.target.position.copy(focus);
-    this.ambient.position.copy(up);
-    this.ambient.color.copy(p.ambientSky);
-    this.ambient.groundColor.copy(p.ambientGround);
-    // from space the night side should read as night
-    this.ambient.intensity = p.ambientIntensity * (1 - space * 0.75);
 
     this.fog.color.copy(p.horizon).lerp(SPACE, space);
     this.fog.near = 28 + space * 2000;
@@ -182,7 +219,8 @@ export class Sky {
     this.uSunColor.value.copy(p.sun);
     this.uSunDir.value.copy(this.sunDir);
     sunDirection.value.copy(this.sunDir);
-    this.uUp.value.copy(up);
+    this.uUp.value.copy(this.camUp);
+    this.uHorizonDip.value = Math.sin(dip);
     this.uStars.value = Math.max(p.stars, space);
     this.uSpace.value = space;
     // stars are fixed relative to the sun
@@ -194,7 +232,7 @@ export class Sky {
 
   private domeMaterial(): MeshBasicNodeMaterial {
     const dir = positionWorld.sub(cameraPosition).normalize();
-    const h = dot(dir, this.uUp);
+    const h = dot(dir, this.uUp).add(this.uHorizonDip);
     const sky = mix(this.uHorizon, this.uZenith, pow(max(h, 0), 0.6));
     const below = mix(this.uHorizon, this.uZenith.mul(0.5), smoothstep(0, -0.4, h));
     let color = mix(below, sky, smoothstep(-0.02, 0.02, h));

@@ -38,7 +38,7 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 - The ground height is an analytic function of direction, so ground queries are cheap and need no raycasts against the mesh.
 - A **life field** stored on the planet's vertices. Plants raise it around them, and it tints the ground from dust to moss. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
 - A spatial hash on 3D positions, for neighbour queries such as crowding, pollination range and animal targeting.
-- Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes.
+- Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes. Light is worked out per point from that point's own sun height, so one side of the planet is in day and the other in night. The sky follows the sun's height above the planet's visible edge, so the sun sets when it goes behind the planet.
 
 ## Opening
 

@@ -132,3 +132,11 @@
   (bit-exact on healthy pixels), plain tap-average fallback below it. A
   global additive weight floor is NOT equivalent — it perturbs the blend
   on every partially-weighted pixel (printed a ~1% wash on a hero trunk).
+
+## Per-fragment light colour
+- `AnalyticLightNode` (base of Directional, Ambient, Hemisphere… light nodes) uses
+  `light.colorNode` instead of its colour × intensity uniform if the light has one when its
+  node is first built. Shadows multiply onto it as usual. Not in `@types/three`, so set it with
+  `Object.assign`. `light.color` and `light.intensity` are then ignored. `HemisphereLightNode`'s
+  ground colour is always a uniform, so for a per-fragment hemisphere use an `AmbientLight` whose
+  `colorNode` does the sky/ground mix itself (`sky.ts`).
