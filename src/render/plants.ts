@@ -154,6 +154,11 @@ export class PlantBatch {
   /**
    * Swaps in new meshes with room for more instances. They get new geometry
    * objects too, because the renderer caches a geometry's attribute layout.
+   *
+   * The old geometries are deliberately not disposed: that would destroy the
+   * GPU buffers of every attribute they used, including the vertex attributes
+   * shared with the template and the new meshes. Their instance buffers are
+   * freed when garbage collected instead.
    */
   private grow(capacity: number): void {
     const old = [this.body, this.flowers];
@@ -161,9 +166,6 @@ export class PlantBatch {
     this.flowers = this.resized(this.flowers, this.template.flowers, capacity);
     this.parent.remove(...old);
     this.parent.add(this.body, this.flowers);
-    for (const mesh of old) {
-      mesh.geometry.dispose();
-    }
     this.capacity = capacity;
   }
 
