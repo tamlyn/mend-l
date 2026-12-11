@@ -151,6 +151,14 @@ Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 second
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
+## Sound
+
+Everything is synthesised with Web Audio, with no samples, in keeping with the procedural look. Audio starts on the first click or key press (the browser requires one), pauses while the page is hidden, and M mutes it.
+
+- **Music**: sparse generative ambient in D major. Soft pads drift between five chords every 14–22 seconds, a bell melody wanders between nearby chord notes, and a deep bass note sometimes sits under a chord. On a barren planet there's a note every few seconds and the pads come and go. As wildness rises, the pads fill in and brighten, notes come more often, short phrases appear and octave sparkles join in. The pads and bells share a long reverb and the bells trail into a slow echo.
+- **Effects** are quiet and sit under the music. They're as loud as they are near the robot and panned to where they are on screen. The robot whirs and its treads patter as it drives, and the boosters roar. The grow beam hums on the current chord's root and fifth. Moths flutter, louder the more are nearby. Hoppers chirp as they take off and pat as they land. A falling comet whistles down in pitch, then thuds and roars as it lands, duller on the far side of the planet. Planting, harvesting, pollinating and opening a comet have small sounds, and the chimes use notes from the current chord so they stay in tune with the music. The intro's crash has a thud, a clang and a clank for each bounce.
+- Plants are silent.
+
 ## Save
 
 localStorage, versioned, one save per seed. Saves genomes, plants (position, genome, age, stage), the life field, library, energy, time of day, comets, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
@@ -173,7 +181,6 @@ All eight milestones of the first version are done: world, plants, gardening, co
 - **Tools and upgrades**: bigger seed pouch, wider grow beam, faster treads, a soil conditioner, a pollen sprayer. Possibly found in comets.
 - **Where the animals come from**: a mystery to uncover across planets.
 - **Larger animals**: grazers that trim plants and keep monocultures down, burrowers that improve soil, and eventually something big to watch from afar.
-- **Music and ambient sound**: generative music that grows richer with the wildness score.
 - **Seasons, drought or plant death** if the game needs more pressure.
 - **Photo mode.**
 - **Water**: pools and streams that plants need on drier planets.

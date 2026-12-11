@@ -53,11 +53,13 @@ export class Intro {
   private readonly dust: Mesh[] = [];
   private readonly dustMat: MeshBasicNodeMaterial;
   private dived = false;
+  private crashed = false;
 
   constructor(
     private readonly robot: Robot,
     private readonly rig: CameraRig,
     private readonly hud: Hud,
+    private readonly onImpact: () => void,
   ) {
     this.target.copy(robot.position);
     const across = new Vector3().crossVectors(robot.dir, robot.heading);
@@ -109,7 +111,11 @@ export class Intro {
       this.rig.setLevel('walk');
     }
     if (t < IMPACT) this.falling(dt, t);
-    else this.landed(dt, t - IMPACT);
+    else {
+      if (!this.crashed) this.onImpact();
+      this.crashed = true;
+      this.landed(dt, t - IMPACT);
+    }
     return false;
   }
 

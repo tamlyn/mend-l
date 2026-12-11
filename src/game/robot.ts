@@ -20,7 +20,8 @@ import { tangentOf, type Planet } from '../sim/planet';
 const SPEED = 4;
 /** speed multiplier while the rocket boosters fire */
 const BOOST = 2.5;
-const TURN_RATE = 2.4;
+/** radians per second */
+export const TURN_RATE = 2.4;
 const REVERSE_FACTOR = 0.5;
 const BODY_CLEARANCE = 0.55;
 const GLASS = new Color('#6ee8e0');
@@ -48,9 +49,10 @@ export class Robot {
   private readonly antenna = new Group();
   private readonly antennaSway: Spring = { x: 0, v: 0 };
   private readonly tilt: Spring = { x: 0, v: 0 };
-  private turnRate = 0;
+  /** radians per second, positive to the left */
+  turnRate = 0;
   /** 0 to 1, how hard the boosters are firing */
-  private thrust = 0;
+  thrust = 0;
   private readonly flames: Mesh[] = [];
   private glass!: MeshStandardNodeMaterial;
   private t = 0;

@@ -28,6 +28,7 @@ The code is split into layers, and the split is deliberate:
 - **`src/sim/`**: the whole simulation, in plain TypeScript. It may use three.js maths classes (`Vector3`) but must never import from `render/`, `game/` or `ui/`, or from `three/webgpu`/`three/tsl`. This is what makes it unit-testable and lets `tools/balance.ts` run hours of game time in seconds. All tests live here, next to the modules they test.
 - **`src/render/`**: three.js views that read sim state and draw it (`GardenView`, `FaunaView`, `CometView`, `Ground`, `Sky`, `Post`). Views have `sync(...)` methods called every frame and only update what has changed.
 - **`src/game/`**: player-facing control: the robot, camera rig, `Gardener` (player actions: plant, harvest, pollinate, grow beam, energy), save/load and comet waypoints.
+- **`src/audio/`**: Web Audio music and sound effects. Like the views, `Soundscape.sync` reads sim and robot state every frame and plays what has changed. `Music` schedules generative notes slightly ahead on the audio clock. `Sound` builds the audio graph on the first user gesture, because browsers block audio before one.
 - **`src/ui/hud.ts`**: the DOM HUD (hotbar, scan info, toasts, wildness panel, celebration).
 - **`src/main.ts`**: wires everything together and runs the frame loop. `src/gallery.ts` is a separate entry point (`gallery.html`) for viewing generated plants.
 

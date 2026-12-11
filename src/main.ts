@@ -22,6 +22,7 @@ import { clearSave, readSave, writeSave } from './game/save';
 import { Intro } from './game/intro';
 import { Tutorial } from './game/tutorial';
 import { showTitle } from './ui/title';
+import { Sound } from './audio/sound';
 
 /** how close the robot must drive to pick up a landed comet, in metres */
 const COLLECT_RADIUS = 2.5;
@@ -96,6 +97,7 @@ async function boot(): Promise<void> {
   const gardener = new Gardener(eco, robot, rig.camera, hud);
   if (saved) gardener.energy = saved.energy;
   const cometView = new CometView();
+  const sound = new Sound(eco, robot, rig.camera, gardener.tally);
   let lastComet = comets.comets.at(-1)?.id ?? -1;
   /** the comet in flight the camera is waiting to see come into view */
   let incoming: Comet | null = null;
@@ -164,7 +166,7 @@ async function boot(): Promise<void> {
 
   const startIntro = (): void => {
     mode = 'intro';
-    intro = new Intro(robot, rig, hud);
+    intro = new Intro(robot, rig, hud, () => sound.crash());
     scene.add(intro.object);
   };
   const startPlay = (): void => {
@@ -270,6 +272,10 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
+    if (input.pressed('KeyM')) {
+      const muted = sound.toggleMute();
+      if (mode === 'play') hud.toast(muted ? 'Sound off' : 'Sound on');
+    }
     let turn = 0;
     if (mode === 'play') turn = playFrame(dt);
     else if (mode === 'intro') {
@@ -288,6 +294,7 @@ async function boot(): Promise<void> {
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, rig.camera.position, rig.altitude);
     hud.setWildness(mode === 'play' && rig.levelName === 'planet' ? wild : null);
+    sound.sync(look);
     post.render();
     input.endFrame();
 
