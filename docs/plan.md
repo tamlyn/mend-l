@@ -150,38 +150,20 @@ localStorage, versioned, one save per seed. Saves genomes, plants (position, gen
 
 ## Milestones
 
-Each milestone ends with something playable and a screenshot compared against the reference.
-
-1. **World**: scaffold, planet mesh, sky and stars, day/night, fog, bloom, the robot walking on the sphere, all three camera levels.
-2. **Plants you can look at**: genome, body-plan generators, and a debug gallery page that renders a grid of random genomes. Iterate here until the plants look right.
-3. **Gardening**: planting, growth stages, self-seeding and crowding, harvesting, seed library and hotbar, grow beam and energy, scanning.
-4. **Comets**: sky streak, impact site, seed and energy payloads, passive trickle.
-5. **Breeding**: dusting pollen, hybrids, compatibility, species clustering and names.
-6. **Coming alive**: life field and ground tint, wildness score, planet-view readout, colour grade progression, bioluminescence.
-7. **Animals**: pollinators, then seed carriers, with their arrival conditions.
-8. **Finish**: save and load, a headless balancing script, the win state, tuning.
+All eight milestones of the first version are done: world, plants, gardening, comets, breeding, coming alive, animals, and save, balancing and the win state.
 
 ## Feedback to address
 
-From playing milestone 3:
-
-- Plants are too small. Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
-- Plants spread a bit too fast by themselves, and the grow beam isn't fast enough.
-- Even dense planting looks barren. More species at different canopy layers (ground cover, shrubs, trees) should help.
-
-Found while building milestone 5:
-
-- Tall plants behind the robot can swallow the close camera. Bigger plants will make this worse, so plants between the camera and the robot should fade or the camera should rise over them.
-- The flowering window is short for hand pollination (now 40 s). If carrying pollen between flowers feels fiddly, lengthen it or let pollen be applied to a plant that's about to flower.
-
-From playing milestone 8:
-
 - **Growth needs attention.** It's still a uniform scale-up from a 30% miniature. Plants should start as a seed and grow leaf by leaf: a shoot first, then leaves and branches one at a time, then flowers. This probably means the generators emit parts in growth order, so a plant's growth picks how many parts are drawn and how big the newest is, rather than scaling the whole mesh.
 - **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Goes with the growth work, since both are about parts of a plant having their own timing.
+- **Plants are too small.** Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
+- **Even dense planting looks barren.** More species at different canopy layers (ground cover, shrubs, trees) should help.
 - **Hand pollination and hybridising is hard to make sense of.** It could be really cool, but it's easy to ignore at the moment. Maybe it becomes a mechanic for later stages (a later planet, or once moths show what crossing does) instead of being there from the start.
+- **The flowering window is short for hand pollination** (40 s, and less under the grow beam). If carrying pollen between flowers feels fiddly, lengthen it or let pollen be applied to a plant that's about to flower.
+- **Tall plants behind the robot can swallow the close camera.** Plants between the camera and the robot should fade, or the camera should rise over them.
 - **The robot drives through plants.** It feels wrong, but solid plants can trap the robot in dense planting, since hand planting packs plants closer than the robot is wide. Options: collide only with the stems of plants taller than the robot, or have plants bend and spring back as it pushes through.
-- **The robot sometimes starts with no head**, seemingly at random. A zero-length frame would make the head's rotation NaN, which hides it for good, so that's now guarded, but I couldn't reproduce the bug, so it may be something else. A screenshot when it next happens would help.
-- **Targeting plants in a dense patch.** Picking now prefers the plant the pointer is most centred on, and ones ready to act on. If it's still fiddly, a click could harvest every ripe plant within a metre or so of where it lands.
+- **The robot sometimes starts with no head**, seemingly at random. A zero-length frame would make the head's rotation NaN, which hides it for good, so that's guarded, but the bug hasn't been reproduced, so it may be something else. A screenshot when it next happens would help.
+- **Targeting plants in a dense patch.** Picking prefers the plant the pointer is most centred on, and ones ready to act on. If it's still fiddly, a click could harvest every ripe plant within a metre or so of where it lands.
 
 ## Ideas for later
 
