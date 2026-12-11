@@ -231,10 +231,14 @@ async function boot(): Promise<void> {
     const newest = comets.comets.at(-1);
     if (newest && newest.id > lastComet) {
       lastComet = newest.id;
-      hud.toast('A comet is coming down!');
-      incoming = newest;
+      if (newest.id === 0) {
+        hud.toast('A comet is coming down!');
+        incoming = newest;
+      }
     }
-    // the 3/4 view can't see the sky, so step back to watch it land, but only once there's something to see
+    // The 3/4 view can't see the sky, so step back to watch the first comet
+    // land, but only once there's something to see. Later ones the player
+    // knows to look out for.
     if (incoming && comets.landed(incoming)) incoming = null;
     if (incoming && rig.sees(cometHead(incoming, incoming.age + GLANCE_LEAD * speed, _head))) {
       rig.glance((incoming.flight - incoming.age) / speed + 1.5);
