@@ -11,11 +11,12 @@ import { Post } from './render/post';
 import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
 import { Ecosystem } from './sim/ecosystem';
+import type { Comet } from './sim/comets';
 import { FaunaView } from './render/faunaView';
 import { Gardener } from './game/gardener';
 import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
-import { CometView } from './render/cometView';
+import { CometView, cometHead } from './render/cometView';
 import { cometMarkers } from './game/waypoints';
 import { clearSave, readSave, writeSave } from './game/save';
 
@@ -23,6 +24,8 @@ import { clearSave, readSave, writeSave } from './game/save';
 const COLLECT_RADIUS = 2.5;
 /** seconds between autosaves */
 const AUTOSAVE = 30;
+/** how far ahead to look for a comet coming into view, so the zoom out has time to happen */
+const GLANCE_LEAD = 0.5;
 
 const params = new URLSearchParams(location.search);
 const hooks = installHooks();
@@ -85,6 +88,8 @@ async function boot(): Promise<void> {
   if (saved) gardener.energy = saved.energy;
   const cometView = new CometView();
   let lastComet = comets.comets.at(-1)?.id ?? -1;
+  /** the comet in flight the camera is waiting to see come into view */
+  let incoming: Comet | null = null;
   let played = saved?.played ?? 0;
   let won = saved?.won ?? false;
   let sinceSave = 0;
@@ -153,7 +158,8 @@ async function boot(): Promise<void> {
     if (input.held('KeyS') || input.held('ArrowDown')) throttle -= 1;
     if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
     if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
-    robot.update(dt, throttle, steer);
+    const boosting = throttle > 0 && (input.held('ShiftLeft') || input.held('ShiftRight')) && gardener.boost(dt);
+    robot.update(dt, throttle, steer, boosting);
     gardener.update(dt, input);
     for (const kind of eco.update(dt * speed, robot.dir)) {
       hud.toast(kind === 'moths' ? 'Moths have risen from the ground' : 'A hopper has come up out of the ground');
@@ -177,8 +183,13 @@ async function boot(): Promise<void> {
     if (newest && newest.id > lastComet) {
       lastComet = newest.id;
       hud.toast('A comet is coming down!');
-      // the 3/4 view can't see the sky, so step back to watch it land
-      rig.glance(newest.flight / speed + 1.5);
+      incoming = newest;
+    }
+    // the 3/4 view can't see the sky, so step back to watch it land, but only once there's something to see
+    if (incoming && comets.landed(incoming)) incoming = null;
+    if (incoming && rig.sees(cometHead(incoming, incoming.age + GLANCE_LEAD * speed, _head))) {
+      rig.glance((incoming.flight - incoming.age) / speed + 1.5);
+      incoming = null;
     }
     for (const c of comets.collect(robot.position, COLLECT_RADIUS)) gardener.receive(c.payload);
     cometView.sync(comets, dt * speed);
@@ -213,6 +224,8 @@ async function boot(): Promise<void> {
 
   hooks.ready = true;
 }
+
+const _head = new Vector3();
 
 function parseWild(value: string | null): number | null {
   const w = value === null || value === '' ? NaN : Number(value);

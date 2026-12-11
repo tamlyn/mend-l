@@ -51,7 +51,9 @@ async function main(): Promise<void> {
   await page.evaluate(async (n) => window.__garden.settle(n), Number(settle));
 
   // --keys "KeyW:2000,move:800:450,Mouse0:100,wait:500" holds each key or
-  // mouse button in turn for that many ms; move points the mouse at a pixel
+  // mouse button in turn for that many ms; move points the mouse at a pixel.
+  // KeyA+KeyB holds keys together, and KeyW:500:hold doesn't let go, so the
+  // screenshot catches what happens while a key is down
   for (const step of keys?.split(',') ?? []) {
     const [code = '', a = '500', b = '0'] = step.split(':');
     if (code === 'move') {
@@ -65,9 +67,10 @@ async function main(): Promise<void> {
       await page.waitForTimeout(Number(a));
       await page.mouse.up({ button });
     } else {
-      await page.keyboard.down(code);
+      const chord = code.split('+');
+      for (const k of chord) await page.keyboard.down(k);
       await page.waitForTimeout(Number(a));
-      await page.keyboard.up(code);
+      if (b !== 'hold') for (const k of chord) await page.keyboard.up(k);
     }
   }
 

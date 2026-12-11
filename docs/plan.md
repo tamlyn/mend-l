@@ -33,7 +33,7 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 
 ## The planet
 
-- Radius about 75 m, so roughly two minutes to walk round at robot speed. The number is easy to tune.
+- Radius about 50 m, so under a minute and a half to drive round at robot speed. The number is easy to tune, and later planets can be bigger.
 - A subdivided icosphere displaced by noise: gentle hills, a few rocky outcrops and craters. Flat shaded.
 - The ground height is an analytic function of direction, so ground queries are cheap and need no raycasts against the mesh.
 - A **life field** stored on the planet's vertices. Plants raise it around them, and it tints the ground from dust to moss. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
@@ -44,24 +44,27 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 
 - A procedural low-poly robot: a boxy body on treads with a head on a neck. Expressive through animation, not detail.
 - Tank controls: W/S drive forwards and back, A/D steer. Up is always the surface normal.
+- Shift fires rocket boosters for 2.5× speed, burning energy from the same bar as the grow beam, so fetching a far comet is a trade against growing plants.
 - Mouse cursor stays free (no pointer lock). In the 3/4 view you point at things.
 
 ### Camera
 
-Fixed pitch at each zoom level, following the robot in its local tangent frame. The camera is lazy: it only swings round behind the robot while it's driving, and lets the robot wander a little way from the centre of the frame before following. Q/E or a middle-drag rotates the yaw. The mouse wheel steps between levels, and some actions change the level automatically.
+Fixed pitch at each zoom level, following the robot in its local tangent frame. The camera is lazy: it only swings round behind the robot while it's driving, and lets the robot wander a little way from the centre of the frame before following. Q/E or a middle-drag rotates the yaw straight away, without waiting for the robot to move. The mouse wheel steps between levels, and some actions change the level automatically.
 
 - **Close**: for planting, harvesting, dusting and scanning.
 - **Walk**: the default 3/4 view.
-- **Planet**: the camera pulls right out to show the whole globe. Also shows the wildness score and species count. Toggle with Tab.
+- **Planet**: the camera pulls right out to show the whole globe. Also shows the wildness score and species count. Toggle with Tab. Here Q/E and middle-drag swing the camera round the globe, to look over the whole garden.
+
+When a comet comes down the camera pulls out to the planet view, starting just before the comet comes into that view.
 
 ### Actions
 
-Every action works on what's under the cursor, within reach of the robot.
+Every action works on what's under the cursor, within reach of the robot. When the pointer is over several plants it picks the one it's most nearly centred on, leaning towards plants ready to harvest or pollinate.
 
 - **Plant**: pick a seed from the hotbar and click the ground.
 - **Harvest**: click a plant that has gone to seed to collect its seeds into the library.
 - **Dust pollen**: click a flowering plant to pick up its pollen, then click a compatible flowering plant to fertilise it. Its next seeds are hybrids. This is the only way to cross plants until pollinators arrive. Pollen stays in the robot's canister, glowing the flower's colour, until used. Clicking a flower the pollen can't cross with takes that flower's pollen instead, so every click does something.
-- **Grow**: hold the right mouse button to beam at a plant and speed up its growth. Uses energy.
+- **Grow**: hold the right mouse button to beam at a plant and speed up its growth. Uses energy. A full bar takes most plants from seed to seed.
 - **Scan**: hover over a plant to see its species, growth stage and key traits.
 
 ## Plants and genetics
@@ -137,7 +140,7 @@ Computed in the simulation and used for the colour grade, bioluminescence and th
 
 Coverage counts against a target of 25% of the surface, and diversity is the effective number of species (the exponential of the Shannon index) against a target of 8. Fauna counts moths against a target of 30 and hoppers against 8, each kind making up half of the fauna share. The three parts are averaged.
 
-Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds, leaning towards whichever bar lags, and never uses the grow beam. It rewilds in 66–82 minutes across eight seeds. Left alone, the planet stays a monoculture and stalls at about 30%. Diversity and fauna both fill by about 30 minutes, so the last stretch is coverage alone.
+Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds, leaning towards whichever bar lags, and never uses the grow beam. It rewilds in 42–51 minutes across eight seeds. Left alone, the planet stays a monoculture and reaches about 30% after 90 minutes. Diversity fills by 20 minutes and fauna by 40, so the last stretch is coverage alone.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
@@ -165,13 +168,20 @@ From playing milestone 3:
 - Plants are too small. Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
 - Plants spread a bit too fast by themselves, and the grow beam isn't fast enough.
 - Even dense planting looks barren. More species at different canopy layers (ground cover, shrubs, trees) should help.
-- Seeds shouldn't all ripen at once. Each seed head should ripen in its own time, and you should see seeds fall, blown or tumbled by the wind.
-- Growth is a uniform scale-up. Plants should sprout and grow like real plants: a shoot first, then leaves and branches, then flowers.
 
 Found while building milestone 5:
 
 - Tall plants behind the robot can swallow the close camera. Bigger plants will make this worse, so plants between the camera and the robot should fade or the camera should rise over them.
 - The flowering window is short for hand pollination (now 40 s). If carrying pollen between flowers feels fiddly, lengthen it or let pollen be applied to a plant that's about to flower.
+
+From playing milestone 8:
+
+- **Growth needs attention.** It's still a uniform scale-up from a 30% miniature. Plants should start as a seed and grow leaf by leaf: a shoot first, then leaves and branches one at a time, then flowers. This probably means the generators emit parts in growth order, so a plant's growth picks how many parts are drawn and how big the newest is, rather than scaling the whole mesh.
+- **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Goes with the growth work, since both are about parts of a plant having their own timing.
+- **Hand pollination and hybridising is hard to make sense of.** It could be really cool, but it's easy to ignore at the moment. Maybe it becomes a mechanic for later stages (a later planet, or once moths show what crossing does) instead of being there from the start.
+- **The robot drives through plants.** It feels wrong, but solid plants can trap the robot in dense planting, since hand planting packs plants closer than the robot is wide. Options: collide only with the stems of plants taller than the robot, or have plants bend and spring back as it pushes through.
+- **The robot sometimes starts with no head**, seemingly at random. A zero-length frame would make the head's rotation NaN, which hides it for good, so that's now guarded, but I couldn't reproduce the bug, so it may be something else. A screenshot when it next happens would help.
+- **Targeting plants in a dense patch.** Picking now prefers the plant the pointer is most centred on, and ones ready to act on. If it's still fiddly, a click could harvest every ripe plant within a metre or so of where it lands.
 
 ## Ideas for later
 

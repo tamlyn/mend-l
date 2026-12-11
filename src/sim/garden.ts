@@ -71,7 +71,7 @@ const STABILISING = 0.25;
 /** How long each part of the life cycle lasts, in seconds at normal speed. */
 export function timings(g: Genome): { mature: number; rest: number; flower: number; seed: number } {
   const slow = 1 - g.growthRate;
-  return { mature: 45 + slow * 135, rest: 15 + slow * 30, flower: 40, seed: 30 };
+  return { mature: 70 + slow * 200, rest: 22 + slow * 45, flower: 40, seed: 30 };
 }
 
 export function spreadRadius(g: Genome): number {

@@ -46,7 +46,7 @@ export interface Moth {
   readonly dir: Vector3;
   /** tangent velocity in metres per second */
   readonly velocity: Vector3;
-  /** height above the ground */
+  /** cruising height above the ground; the view brings it down onto the flower it feeds at */
   altitude: number;
   /** where the flock forages around */
   readonly home: Vector3;
@@ -234,7 +234,7 @@ export class Fauna {
   private updateMoth(m: Moth, dt: number): void {
     if (m.emerged < 1) {
       m.emerged += dt / EMERGE;
-      m.altitude = Math.max(0, m.emerged) * CRUISE;
+      m.altitude = Math.min(1, Math.max(0, m.emerged)) * CRUISE;
       return;
     }
     if (m.feeding > 0) {
@@ -246,7 +246,6 @@ export class Fauna {
     }
     if (m.target?.phase !== 'flowering') m.target = this.chooseFlower(m);
     let goal: Vector3;
-    let altitude = CRUISE;
     if (m.target) {
       goal = m.target.dir;
     } else {
@@ -254,12 +253,10 @@ export class Fauna {
       goal = m.wander;
     }
     const dist = this.metres(m.dir, goal);
-    if (m.target && dist < 3) altitude = flowerHeight(m.target);
     // fly towards the goal, easing off as it gets close
     const desired = towards(m.dir, goal, _desired).multiplyScalar(MOTH_SPEED * Math.min(1, dist / 2 + 0.2));
     m.velocity.lerp(desired, Math.min(1, dt * 3));
     this.move(m.dir, m.velocity, dt);
-    m.altitude += (altitude - m.altitude) * Math.min(1, dt * 2);
     if (m.target && dist < 0.4) m.feeding = this.rng.range(2, 4);
   }
 
@@ -372,11 +369,6 @@ export class Fauna {
   private metres(a: Vector3, b: Vector3): number {
     return a.distanceTo(b) * this.planet.radius;
   }
-}
-
-/** how high above the ground a moth feeds at this plant's flowers */
-export function flowerHeight(p: Plant): number {
-  return p.height * 0.9 + 0.25;
 }
 
 /** unit tangent at `from` pointing towards `to` */

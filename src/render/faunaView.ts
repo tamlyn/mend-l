@@ -16,8 +16,14 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HOP_HEIGHT, MAX_HOPPERS, MAX_MOTHS, type Fauna, type Hopper, type Moth } from '../sim/fauna';
 import type { Genome } from '../sim/genome';
+import type { Plant } from '../sim/garden';
 import type { Planet } from '../sim/planet';
 import { plantColors } from './plants';
+import { plantGeometry } from './plantMesh';
+import { plantMatrix, plantScale } from './gardenView';
+
+/** how far out, in metres, a moth starts dropping onto the flower it's heading for */
+const LANDING = 3;
 
 /** glowing parts are pushed past 1 so bloom catches them */
 const MOTH_BODY = new Color('#f4eaff').multiplyScalar(1.6);
@@ -39,6 +45,8 @@ export class FaunaView {
   private readonly seeds: InstancedMesh;
   /** each moth's last facing, so it doesn't snap round while hovering */
   private readonly facing = new Map<number, Vector3>();
+  /** where each moth is drawn, easing after where the simulation puts it */
+  private readonly drawn = new Map<number, Vector3>();
   private t = 0;
 
   constructor(private readonly planet: Planet) {
@@ -55,7 +63,7 @@ export class FaunaView {
 
   sync(fauna: Fauna, dt: number): void {
     this.t += dt;
-    fauna.moths.forEach((m, i) => this.poseMoth(m, i));
+    fauna.moths.forEach((m, i) => this.poseMoth(m, i, dt));
     this.mothBodies.count = fauna.moths.length;
     this.wings.count = fauna.moths.length * 2;
     let seeds = 0;
@@ -73,7 +81,7 @@ export class FaunaView {
     }
   }
 
-  private poseMoth(m: Moth, i: number): void {
+  private poseMoth(m: Moth, i: number, dt: number): void {
     let facing = this.facing.get(m.id);
     if (!facing) {
       facing = new Vector3();
@@ -83,6 +91,18 @@ export class FaunaView {
     const flying = m.feeding <= 0;
     const bob = flying ? Math.sin(this.t * 3 + m.id) * 0.12 : 0;
     this.planet.surfacePoint(m.dir, _p).addScaledVector(m.dir, m.altitude + bob);
+    if (m.target) {
+      const near = flying ? 1 - (m.dir.distanceTo(m.target.dir) * this.planet.radius) / LANDING : 1;
+      if (near > 0) _p.lerp(flowerSite(m.target, m.id, _site), near * near * (3 - 2 * near));
+    }
+    let drawn = this.drawn.get(m.id);
+    if (!drawn) {
+      drawn = _p.clone();
+      this.drawn.set(m.id, drawn);
+    }
+    // eases take-offs, which jump from the flower back to cruising height
+    drawn.lerp(_p, 1 - Math.exp(-dt * 8));
+    _p.copy(drawn);
     orient(m.dir, facing, _q);
     const size = Math.min(1, Math.max(0, m.emerged) * 1.5);
     _m.compose(_p, _q, _s.setScalar(size));
@@ -111,6 +131,14 @@ export class FaunaView {
     this.hopperBodies.setMatrixAt(i, _m);
     this.hopperBodies.setColorAt(i, HOPPER_COATS[h.id % HOPPER_COATS.length] as Color);
   }
+}
+
+/** one of the plant's flowers in world space, picked by `id`, with a little clearance */
+function flowerSite(p: Plant, id: number, out: Vector3): Vector3 {
+  const sites = plantGeometry(p.genome).sites;
+  const site = sites[id % sites.length];
+  if (!site) return out.copy(p.position).addScaledVector(p.dir, p.height);
+  return out.copy(site).applyMatrix4(plantMatrix(p, plantScale(p.growth), _pm)).addScaledVector(p.dir, 0.08);
 }
 
 const pollenColors = new WeakMap<Genome, Color>();
@@ -192,3 +220,5 @@ const _f = new Vector3();
 const _r = new Vector3();
 const _x = new Vector3(1, 0, 0);
 const _z = new Vector3(0, 0, 1);
+const _site = new Vector3();
+const _pm = new Matrix4();

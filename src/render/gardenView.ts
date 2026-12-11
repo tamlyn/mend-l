@@ -54,7 +54,8 @@ function flowerState(p: Plant): FlowerState {
   return 'none';
 }
 
-function plantMatrix(p: Plant, scale: number, out: Matrix4): Matrix4 {
+/** places a plant's mesh, with a per-plant spin and size wobble */
+export function plantMatrix(p: Plant, scale: number, out: Matrix4): Matrix4 {
   const h = mix32(p.id + 1);
   const yaw = (h / 4294967296) * Math.PI * 2;
   const size = scale * (0.9 + ((h >>> 8) % 1000) / 5000);

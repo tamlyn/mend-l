@@ -1,7 +1,9 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   CapsuleGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -11,11 +13,13 @@ import {
   type BufferGeometry,
   type ColorRepresentation,
 } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { stepSpring, type Spring } from '../core/Spring';
 import { tangentOf, type Planet } from '../sim/planet';
 
 const SPEED = 4;
+/** speed multiplier while the rocket boosters fire */
+const BOOST = 2.5;
 const TURN_RATE = 2.4;
 const REVERSE_FACTOR = 0.5;
 const BODY_CLEARANCE = 0.55;
@@ -45,6 +49,9 @@ export class Robot {
   private readonly antennaSway: Spring = { x: 0, v: 0 };
   private readonly tilt: Spring = { x: 0, v: 0 };
   private turnRate = 0;
+  /** 0 to 1, how hard the boosters are firing */
+  private thrust = 0;
+  private readonly flames: Mesh[] = [];
   private glass!: MeshStandardNodeMaterial;
   private t = 0;
 
@@ -63,20 +70,23 @@ export class Robot {
   /**
    * @param throttle -1 (reverse) to 1 (forward)
    * @param steer -1 (left) to 1 (right)
+   * @param boost whether the rocket boosters are firing
    */
-  update(dt: number, throttle: number, steer: number): void {
+  update(dt: number, throttle: number, steer: number, boost = false): void {
     this.t += dt;
     const turn = -steer * TURN_RATE * dt;
     this.heading.applyAxisAngle(this.dir, turn);
-    this.turnRate = turn / dt;
+    // a zero-length frame would make this NaN, which sticks in the head's eased rotation and hides it
+    this.turnRate = dt > 0 ? turn / dt : 0;
 
-    const speed = SPEED * throttle * (throttle < 0 ? REVERSE_FACTOR : 1);
+    const speed = SPEED * throttle * (throttle < 0 ? REVERSE_FACTOR : boost ? BOOST : 1);
+    this.thrust += ((boost ? 1 : 0) - this.thrust) * Math.min(1, dt * 10);
     if (speed !== 0) {
       this.dir.addScaledVector(this.heading, (speed * dt) / this.planet.surfaceRadius(this.dir)).normalize();
       this.collide();
     }
     this.heading.addScaledVector(this.dir, -this.heading.dot(this.dir)).normalize();
-    this.moving += (Math.abs(speed) / SPEED - this.moving) * Math.min(1, dt * 8);
+    this.moving += (Math.min(1, Math.abs(speed) / SPEED) - this.moving) * Math.min(1, dt * 8);
     this.place(dt);
   }
 
@@ -123,6 +133,11 @@ export class Robot {
     this.head.rotation.x += (pitch - this.head.rotation.x) * ease;
     this.antenna.rotation.z = sway;
     this.antenna.rotation.x = -tilt * 3;
+    for (const [i, flame] of this.flames.entries()) {
+      const flicker = 0.85 + Math.sin(this.t * 47 + i * 2.1) * 0.15;
+      flame.visible = this.thrust > 0.02;
+      flame.scale.set(this.thrust, this.thrust * flicker, this.thrust);
+    }
   }
 
   /** fills the canister with pollen of this colour, or empties it */
@@ -175,13 +190,33 @@ export class Robot {
       this.head.add(part(new SphereGeometry(0.055, 8, 6), eye, x, 0.06, 0.22));
     }
 
+    const flame = new MeshBasicNodeMaterial({
+      color: new Color('#ffb070').multiplyScalar(2.5),
+      transparent: true,
+      opacity: 0.85,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const side of [-1, 1]) {
+      const nozzle = part(new CylinderGeometry(0.07, 0.1, 0.16, 6), trim, side * 0.27, 0.22, -0.44);
+      nozzle.rotation.x = Math.PI / 2;
+      this.body.add(nozzle);
+      // the cone's base sits at the nozzle so scaling stretches the flame out behind
+      const cone = new Mesh(new ConeGeometry(0.08, 0.6, 6).translate(0, 0.3, 0), flame);
+      cone.position.set(side * 0.27, 0.22, -0.52);
+      cone.rotation.x = -Math.PI / 2;
+      cone.visible = false;
+      this.body.add(cone);
+      this.flames.push(cone);
+    }
+
     this.antenna.position.set(0.2, 0.22, -0.08);
     this.head.add(this.antenna);
     this.antenna.add(part(new CylinderGeometry(0.012, 0.018, 0.42, 4), trim, 0, 0.21, 0));
     this.antenna.add(part(new SphereGeometry(0.045, 8, 6), tip, 0, 0.44, 0));
 
     this.object.traverse((o) => {
-      if (o instanceof Mesh) {
+      if (o instanceof Mesh && !this.flames.includes(o)) {
         o.castShadow = true;
         o.receiveShadow = true;
       }

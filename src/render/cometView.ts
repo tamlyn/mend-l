@@ -14,6 +14,13 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, pow, uv } from 'three/tsl';
 import type { Comet, Comets } from '../sim/comets';
 
+/** where a comet is in the sky `age` seconds after it appears */
+export function cometHead(c: Comet, age: number, out: Vector3): Vector3 {
+  // accelerates as it falls
+  const t = Math.pow(Math.min(1, age / c.flight), 1.25);
+  return out.lerpVectors(c.start, c.target, t);
+}
+
 const SEED_COLOR = new Color('#ffa8d4');
 const ENERGY_COLOR = new Color('#8ffff0');
 const FLASH_TIME = 0.6;
@@ -58,9 +65,7 @@ export class CometView {
     v.head.visible = !landed;
     v.pod.visible = v.beacon.visible = landed;
     if (!landed) {
-      // accelerates as it falls
-      const t = Math.pow(c.age / c.flight, 1.25);
-      v.head.position.lerpVectors(c.start, c.target, t);
+      cometHead(c, c.age, v.head.position);
       v.head.quaternion.setFromUnitVectors(_y, _v.subVectors(c.target, c.start).normalize());
       v.flash.visible = false;
       return;

@@ -17,4 +17,4 @@ The game saves to localStorage every 30 seconds and when the page is hidden, one
 
 `npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--every 6] [--idle]` plays a whole game headless with a scripted gardener and reports the wildness score every five minutes, then the plants per species. `--idle` plants the starter seeds and leaves the planet alone.
 
-`npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000,move:700:500,Mouse0:80` takes a screenshot in headless Chromium while the dev server is running. Add `--page gallery.html` to shoot the gallery.
+`npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000,move:700:500,Mouse0:80` takes a screenshot in headless Chromium while the dev server is running. Join keys with `+` to hold them together (`ShiftLeft+KeyW:700`), and end a step with `:hold` to keep the keys down for the screenshot. Add `--page gallery.html` to shoot the gallery.

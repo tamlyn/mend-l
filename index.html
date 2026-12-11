@@ -52,9 +52,6 @@
         background: #2a1f44cc;
         font-size: 12px;
       }
-      #hud .pollen[hidden] {
-        display: none;
-      }
       #hud .hotbar {
         display: flex;
         gap: 6px;
@@ -152,9 +149,6 @@
         text-align: center;
         pointer-events: auto;
         animation: rise 1.2s ease-out;
-      }
-      #hud .celebration[hidden] {
-        display: none;
       }
       #hud .celebration .label {
         font-size: 11px;
@@ -284,6 +278,10 @@
         color: #f0e6f6;
         white-space: nowrap;
       }
+      /* last, so it beats the display set on each element */
+      #hud [hidden] {
+        display: none;
+      }
       #help {
         position: fixed;
         left: 16px;
@@ -302,7 +300,7 @@
     <div id="app"></div>
     <div id="hud"></div>
     <div id="help">
-      W/S drive · A/D steer · click to plant, harvest or pollinate · hold right mouse to grow · 1–9 pick seeds · Q/E or
+      W/S drive · A/D steer · Shift boost · click to plant, harvest or pollinate · hold right mouse to grow · 1–9 pick seeds · Q/E or
       middle-drag look around · scroll to zoom · Tab planet view
     </div>
     <script type="module" src="/src/main.ts"></script>

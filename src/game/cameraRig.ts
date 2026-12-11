@@ -17,6 +17,7 @@ const PLANET_DISTANCE = 3.6;
 /** how far the planet view leans back so the robot sits below centre */
 const PLANET_LEAN = 0.3;
 const YAW_SPEED = 1.8;
+const PLANET = ZOOM_LEVELS.indexOf('planet');
 const FOLLOW_RATE = 1.5;
 /** how far the robot can wander from the centre of the frame before the camera follows, in metres */
 const SLACK_CLOSE = 0.8;
@@ -36,6 +37,10 @@ export class CameraRig {
   private zoom = 1;
   /** player's yaw offset from behind the robot, in radians */
   private offset = 0;
+  /** yaw asked for since the last update */
+  private pendingYaw = 0;
+  /** how far the planet view has been swung round the globe, in radians */
+  private orbit = 0;
   /** unit vector from the planet's centre to the point the camera frames */
   private readonly focusDir = new Vector3();
   private chasing = false;
@@ -53,6 +58,8 @@ export class CameraRig {
 
   /** jump straight to the target framing, skipping the easing */
   snap(): void {
+    this.offset += this.pendingYaw;
+    this.pendingYaw = 0;
     this.forward.copy(this.robot.heading).applyAxisAngle(this.robot.dir, this.offset);
     this.focusDir.copy(this.robot.dir);
     this.zoom = this.level;
@@ -67,15 +74,36 @@ export class CameraRig {
   glance(seconds: number): void {
     if (this.glanceTime <= 0) this.glanceFrom = this.level;
     this.glanceTime = seconds;
-    this.level = ZOOM_LEVELS.indexOf('planet');
+    this.level = PLANET;
+    this.orbit = 0;
+  }
+
+  /** whether the planet view, unswung, would show this world point */
+  sees(point: Vector3): boolean {
+    const pos = this.planetPosition(_s);
+    const d = _v.subVectors(point, pos);
+    const dist = d.length();
+    d.divideScalar(dist);
+    // the planet view looks at the centre with `forward` as up
+    const look = _w.copy(pos).negate().normalize();
+    const right = _u.crossVectors(look, this.forward).normalize();
+    const up = _x.crossVectors(right, look);
+    const depth = d.dot(look);
+    const edge = Math.tan((this.camera.fov * Math.PI) / 360) * 0.9 * depth;
+    if (depth <= 0 || Math.abs(d.dot(up)) > edge || Math.abs(d.dot(right)) > edge * this.camera.aspect) return false;
+    // hidden if the ray meets the planet first
+    const b = pos.dot(d);
+    const disc = b * b - (pos.lengthSq() - this.planetRadius * this.planetRadius);
+    return disc < 0 || -b - Math.sqrt(disc) > dist;
   }
 
   get levelName(): ZoomLevel {
     return ZOOM_LEVELS[this.level] as ZoomLevel;
   }
 
+  /** swings the view round the robot, or round the globe in the planet view */
   rotate(radians: number): void {
-    this.offset += radians;
+    this.pendingYaw += radians;
   }
 
   /** @param turn yaw input from -1 to 1 */
@@ -90,7 +118,16 @@ export class CameraRig {
 
     this.updateFocus(dt);
     const up = this.focusDir;
-    this.rotate(turn * YAW_SPEED * dt);
+    const yaw = this.pendingYaw + turn * YAW_SPEED * dt;
+    this.pendingYaw = 0;
+    if (this.level === PLANET) {
+      this.orbit += yaw;
+    } else {
+      this.offset += yaw;
+      // turn the view now rather than waiting for the lazy follow below
+      this.forward.applyAxisAngle(up, yaw);
+    }
+    if (this.zoom < 1) this.orbit = 0;
     // only swing round behind the robot while it's driving, so turning on
     // the spot doesn't spin the view
     const target = _t.copy(this.robot.heading).applyAxisAngle(this.robot.dir, this.offset);
@@ -106,11 +143,8 @@ export class CameraRig {
 
     if (this.zoom > 1) {
       const s = smoothstep(0, 1, this.zoom - 1);
-      const planetPos = _p
-        .copy(this.focusDir)
-        .multiplyScalar(Math.cos(PLANET_LEAN))
-        .addScaledVector(this.forward, -Math.sin(PLANET_LEAN))
-        .multiplyScalar(this.planetRadius * PLANET_DISTANCE);
+      // the camera's up is `forward`, so turning round it swings the view across the globe
+      const planetPos = this.planetPosition(_p).applyAxisAngle(this.forward, this.orbit);
       pos.lerp(planetPos, s);
       look.lerp(_o.set(0, 0, 0), s);
       camUp.lerp(this.forward, s).normalize();
@@ -140,6 +174,15 @@ export class CameraRig {
       this.focusDir.lerp(this.robot.dir, gap > 0 ? Math.min(1, moved / gap) : 1).normalize();
       if (gap * r < 0.05) this.chasing = false;
     }
+  }
+
+  /** where the planet view sits before any swinging round */
+  private planetPosition(out: Vector3): Vector3 {
+    return out
+      .copy(this.focusDir)
+      .multiplyScalar(Math.cos(PLANET_LEAN))
+      .addScaledVector(this.forward, -Math.sin(PLANET_LEAN))
+      .multiplyScalar(this.planetRadius * PLANET_DISTANCE);
   }
 
   /** the camera's height above the ground, for fading the atmosphere */
@@ -174,3 +217,7 @@ const _o = new Vector3();
 const _t = new Vector3();
 const _c = new Vector3();
 const _f = new Vector3();
+const _s = new Vector3();
+const _v = new Vector3();
+const _w = new Vector3();
+const _x = new Vector3();

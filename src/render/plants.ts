@@ -10,7 +10,7 @@ import {
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, luminance, mix, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
-import { buildPlant, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
+import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessLevel } from './world';
 
 export interface PlantColors {
@@ -177,7 +177,7 @@ export class PlantRenderer {
     const key = shapeKey(shapeOf(genome));
     let batch = this.batches.get(key);
     if (!batch) {
-      batch = new PlantBatch(buildPlant(shapeOf(genome)), this.parent);
+      batch = new PlantBatch(plantGeometry(genome), this.parent);
       this.batches.set(key, batch);
     }
     const colors = plantColors(genome);

@@ -2,8 +2,8 @@ import { Vector3 } from 'three';
 import type { Plant } from './garden';
 import type { Planet } from './planet';
 
-/** about one sample every 2.5 m on a 75 m planet */
-const SAMPLES = 12000;
+/** square metres of surface per sample, so about one every 2.4 m */
+const AREA_PER_SAMPLE = 6;
 const CELL = 5;
 /** how fast ground comes alive under a plant, in life per second */
 const RATE = 1 / 30;
@@ -26,9 +26,9 @@ export function lifeReach(p: Plant): number {
  */
 export class LifeField {
   readonly dirs: Vector3[] = [];
-  readonly life = new Float32Array(SAMPLES);
+  readonly life: Float32Array;
   /** the most life each sample can reach */
-  readonly fertility = new Float32Array(SAMPLES);
+  readonly fertility: Float32Array;
   /** bumped whenever life changes, so views know to redraw */
   version = 0;
   /** samples that changed in the latest version */
@@ -50,11 +50,14 @@ export class LifeField {
 
   constructor(planet: Planet) {
     this.radius = planet.radius;
+    const samples = Math.round((4 * Math.PI * this.radius * this.radius) / AREA_PER_SAMPLE);
+    this.life = new Float32Array(samples);
+    this.fertility = new Float32Array(samples);
     this.span = Math.ceil((2 * this.radius) / CELL) + 3;
     // a Fibonacci sphere spaces points evenly
     const golden = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < SAMPLES; i++) {
-      const y = 1 - ((i + 0.5) / SAMPLES) * 2;
+    for (let i = 0; i < samples; i++) {
+      const y = 1 - ((i + 0.5) / samples) * 2;
       const r = Math.sqrt(1 - y * y);
       const dir = new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
       this.dirs.push(dir);
@@ -93,13 +96,13 @@ export class LifeField {
     if (changed.size === 0) return;
     this.version++;
     this.changed = [...changed];
-    this.coverage = this.alive / SAMPLES;
+    this.coverage = this.alive / this.life.length;
   }
 
   load(life: Float32Array): void {
     this.life.set(life);
     this.alive = this.life.filter((l) => l > ALIVE).length;
-    this.coverage = this.alive / SAMPLES;
+    this.coverage = this.alive / this.life.length;
     this.settled = new WeakMap();
     // views can't patch from the previous version, so they redraw everything
     this.version += 2;

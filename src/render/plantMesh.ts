@@ -51,6 +51,8 @@ export function shapeKey(s: Shape): string {
 export interface PlantGeometry {
   body: BufferGeometry;
   flowers: BufferGeometry;
+  /** where each flower's centre is, in the mature plant's frame */
+  sites: Vector3[];
 }
 
 interface FlowerSite {
@@ -69,7 +71,21 @@ export function buildPlant(shape: Shape): PlantGeometry {
   const flowers = new PartBuilder(rng);
   const size = (0.1 + shape.flowerSize * 0.25) * Math.sqrt(H / 2);
   for (const site of sites) addFlower(flowers, site, size, rng);
-  return { body: body.build(), flowers: flowers.build() };
+  return { body: body.build(), flowers: flowers.build(), sites: sites.map((s) => s.pos) };
+}
+
+const built = new Map<string, PlantGeometry>();
+
+/** the mesh for a genome's rounded shape, built once and shared */
+export function plantGeometry(g: Genome): PlantGeometry {
+  const shape = shapeOf(g);
+  const key = shapeKey(shape);
+  let geo = built.get(key);
+  if (!geo) {
+    geo = buildPlant(shape);
+    built.set(key, geo);
+  }
+  return geo;
 }
 
 /** in metres */

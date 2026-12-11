@@ -15,11 +15,16 @@ import type { Robot } from './robot';
 /** how far from the robot it can plant, harvest or beam, in metres */
 const REACH = 7;
 const MAX_ENERGY = 100;
-const BEAM_COST = 12;
+const BEAM_COST = 6;
+/** energy per second the rocket boosters burn */
+const BOOST_COST = 10;
 /** passive recharge, so you're never stuck waiting */
 const TRICKLE = 0.15;
-/** how much faster a beamed plant lives */
-export const BEAM_BOOST = 8;
+/** how much faster a beamed plant lives; a full bar takes most plants from seed to seed */
+export const BEAM_BOOST = 40;
+
+/** how much more readily the pointer picks a plant ready to harvest or pollinate */
+const ACTIONABLE_BIAS = 0.5;
 
 const VALID = new Color('#8ff0c8');
 const INVALID = new Color('#ff8a8a');
@@ -65,6 +70,13 @@ export class Gardener {
     this.taxonomy = eco.taxonomy;
     hud.onSelect = (id) => (this.selected = id);
     this.known = eco.taxonomy.species.length;
+  }
+
+  /** burns energy for the rocket boosters; false when there's none left */
+  boost(dt: number): boolean {
+    if (this.energy <= 0) return false;
+    this.energy = Math.max(0, this.energy - BOOST_COST * dt);
+    return true;
   }
 
   /** unpack a comet's cargo */
@@ -201,8 +213,11 @@ export class Gardener {
     const ground = this.planet.raycast(ray.origin, ray.direction, _g);
     const groundDist = ground ? ground.distanceTo(ray.origin) : Infinity;
 
+    // In a dense patch the pointer is over several plants at once. Rather
+    // than the front one, take the one it's most nearly centred on, leaning
+    // towards plants that a click would do something to.
     let best: Plant | null = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const p of this.garden.plants) {
       if (p.position.distanceToSquared(this.robot.position) > 60 * 60) continue;
       const scale = plantScale(p.growth);
@@ -210,10 +225,12 @@ export class Gardener {
       const along = _e;
       const d2 = ray.distanceSqToSegment(p.position, top, along);
       const r = Math.max(0.35, p.footprint * scale);
-      const t = along.distanceTo(ray.origin);
-      if (d2 < r * r && t < groundDist + r && t < bestDist) {
+      if (d2 >= r * r || along.distanceTo(ray.origin) >= groundDist + r) continue;
+      const actionable = (p.phase === 'seeding' && p.seeds > 0) || p.phase === 'flowering';
+      const score = (Math.sqrt(d2) / r) * (actionable ? ACTIONABLE_BIAS : 1);
+      if (score < bestScore) {
         best = p;
-        bestDist = t;
+        bestScore = score;
       }
     }
     if (best) return { point: plantCenter(best, _h), plant: best };

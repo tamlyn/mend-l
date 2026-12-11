@@ -30,7 +30,7 @@ export class Planet {
   private readonly seed: number;
   private readonly craters: Crater[];
 
-  constructor(seed: number, radius = 75) {
+  constructor(seed: number, radius = 50) {
     this.seed = seed;
     this.radius = radius;
     const rng = new Rng(seed ^ hashString('planet'));
@@ -42,7 +42,8 @@ export class Planet {
         depth: rng.range(1.5, 3.5),
       });
     }
-    this.rocks = this.scatterRocks(rng, 70);
+    // about one rock per 1000 m² of surface
+    this.rocks = this.scatterRocks(rng, Math.round((4 * Math.PI * radius * radius) / 1000));
   }
 
   /** distance from the planet's centre to the ground along unit vector `dir` */
