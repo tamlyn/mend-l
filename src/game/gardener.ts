@@ -20,6 +20,11 @@ const BEAM_COST = 6;
 const BOOST_COST = 10;
 /** passive recharge, so you're never stuck waiting */
 const TRICKLE = 0.15;
+/**
+ * energy needed before an empty bar can be used again, so the trickle
+ * doesn't keep the boosters and beam running indefinitely
+ */
+const RECOVERED = 10;
 /** how much faster a beamed plant lives; a full bar takes most plants from seed to seed */
 export const BEAM_BOOST = 40;
 
@@ -52,6 +57,8 @@ export class Gardener {
   readonly tally = { planted: 0, beamed: 0, harvested: 0, dusted: 0, collected: 0 };
   private readonly raycaster = new Raycaster();
   private pollen: Pollen | null = null;
+  /** ran dry and hasn't yet recharged to RECOVERED */
+  private depleted = false;
   /** species already announced */
   private known: number;
 
@@ -76,8 +83,17 @@ export class Gardener {
 
   /** burns energy for the rocket boosters; false when there's none left */
   boost(dt: number): boolean {
-    if (this.energy <= 0) return false;
-    this.energy = Math.max(0, this.energy - BOOST_COST * dt);
+    return this.spend(BOOST_COST * dt);
+  }
+
+  private get exhausted(): boolean {
+    return this.depleted && this.energy < RECOVERED;
+  }
+
+  private spend(amount: number): boolean {
+    if (this.exhausted) return false;
+    this.energy = Math.max(0, this.energy - amount);
+    this.depleted = this.energy === 0;
     return true;
   }
 
@@ -134,15 +150,14 @@ export class Gardener {
     }
     const pollenHint = flowering ? this.dust(p, input) : null;
 
-    if (input.held('Mouse2') && this.energy > 0) {
-      this.energy = Math.max(0, this.energy - BEAM_COST * dt);
+    if (input.held('Mouse2') && this.spend(BEAM_COST * dt)) {
       p.boost = BEAM_BOOST;
       this.tally.beamed += dt;
       this.beam.show(this.robot.headPosition(_a), plantCenter(p, _b), dt);
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
     if (pollenHint) return pollenHint;
-    return this.energy > 0 ? 'Hold right mouse to grow' : 'Out of energy';
+    return this.exhausted ? 'Out of energy' : 'Hold right mouse to grow';
   }
 
   private harvest(p: Plant): void {

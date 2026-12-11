@@ -121,7 +121,7 @@ Thousands of plants that each look unique would be expensive. The trade-off:
 
 - Every 1–2 minutes a comet streaks across the sky and lands somewhere random, often on the far side. Walking to it gets you exploring.
 - A comet carries either **seeds** of a new species (hand-picked genomes, released roughly in order of complexity) or **energy** for the grow beam.
-- A slow passive trickle of energy means you're never completely stuck waiting for a comet.
+- A slow passive trickle of energy means you're never completely stuck waiting for a comet. Once the bar runs dry, the boosters and beam stay off until it has recharged to 10%.
 
 ## Animals
 
