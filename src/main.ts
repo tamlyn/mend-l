@@ -23,6 +23,7 @@ import { Intro } from './game/intro';
 import { Tutorial } from './game/tutorial';
 import { showTitle } from './ui/title';
 import { Sound } from './audio/sound';
+import { PauseMenu } from './ui/menu';
 
 /** how close the robot must drive to pick up a landed comet, in metres */
 const COLLECT_RADIUS = 2.5;
@@ -73,8 +74,6 @@ async function boot(): Promise<void> {
   rig.rotate(Number(params.get('yaw') ?? 0));
   rig.snap();
 
-  const help = document.getElementById('help') as HTMLElement;
-  help.hidden = true;
   const sky = new Sky(scene, planet.radius);
   const tod = params.get('tod');
   if (tod !== null) sky.timeOfDay = Number(tod);
@@ -128,6 +127,20 @@ async function boot(): Promise<void> {
   };
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
   addEventListener('pagehide', save);
+
+  let paused = false;
+  /** whether the player has opened the pause menu, for the tutorial */
+  let menuOpened = false;
+  const setPaused = (on: boolean): void => {
+    paused = on;
+    sound.pause(on);
+    if (on) {
+      menuOpened = true;
+      menu.open();
+      save();
+    } else menu.close();
+  };
+  const menu = new PauseMenu(sound, () => setPaused(false), newGame);
 
   const celebrate = (): void => {
     rig.setLevel('planet');
@@ -256,9 +269,9 @@ async function boot(): Promise<void> {
         surveyed,
         cometDown: comets.comets.length > 0,
         flowering: garden.plants.some((p) => p.phase === 'flowering'),
+        menuOpened,
       });
     }
-    help.hidden = !(tutorial?.finished ?? true);
     // a slow victory lap round the planet while the celebration is up
     if (hud.celebrating) turn += 0.1;
     return turn;
@@ -272,26 +285,30 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
+    if (mode === 'play' && input.pressed('Escape')) setPaused(!paused);
     if (input.pressed('KeyM')) {
       const muted = sound.toggleMute();
-      if (mode === 'play') hud.toast(muted ? 'Sound off' : 'Sound on');
+      if (paused) menu.refresh();
+      else if (mode === 'play') hud.toast(muted ? 'Sound off' : 'Sound on');
     }
+    /** how much time passes in the world this frame */
+    const worldDt = paused ? 0 : dt;
     let turn = 0;
-    if (mode === 'play') turn = playFrame(dt);
+    if (mode === 'play') turn = paused ? 0 : playFrame(dt);
     else if (mode === 'intro') {
       if (intro?.update(dt, input.anyPressed)) startPlay();
     } else turn = TITLE_ORBIT;
 
     gardenView.sync(garden);
     ground.sync(life);
-    faunaView.sync(fauna, dt * speed);
-    cometView.sync(comets, dt * speed);
+    faunaView.sync(fauna, worldDt * speed);
+    cometView.sync(comets, worldDt * speed);
     const wild = eco.wildness;
     const look = forcedWild ?? wild.score;
     wildnessLevel.value = look;
     post.setWildness(look);
-    rig.update(dt, turn, mode === 'play' ? input.wheelSteps : 0);
-    if (!frozen) sky.advance(dt);
+    rig.update(dt, turn, mode === 'play' && !paused ? input.wheelSteps : 0);
+    if (!frozen) sky.advance(worldDt);
     sky.update(robot.position, rig.camera.position, rig.altitude);
     hud.setWildness(mode === 'play' && rig.levelName === 'planet' ? wild : null);
     sound.sync(look);
@@ -330,7 +347,7 @@ function parseWild(value: string | null): number | null {
 boot().catch((e: unknown) => {
   const message = e instanceof Error ? e.message : String(e);
   hooks.error = message;
-  const el = document.getElementById('help');
+  const el = document.getElementById('error');
   if (el) {
     el.textContent = message;
     el.hidden = false;

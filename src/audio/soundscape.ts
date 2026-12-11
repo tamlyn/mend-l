@@ -45,6 +45,13 @@ interface Tracked {
 
 export type Tally = Gardener['tally'];
 
+/** the player's sound settings; volumes are from 0 to 1 */
+export interface Levels {
+  muted: boolean;
+  music: number;
+  effects: number;
+}
+
 /**
  * Music and sound effects. Like the views it reads the game's state each
  * frame and plays what has changed: the robot's motor, the animals near it,
@@ -54,7 +61,10 @@ export type Tally = Gardener['tally'];
 export class Soundscape {
   private readonly noise: AudioBuffer;
   private readonly master: GainNode;
+  private readonly musicLevel: GainNode;
+  /** where the world's sounds go, so they can be silenced while the game is paused */
   private readonly effects: GainNode;
+  private readonly effectsLevel: GainNode;
   private readonly reverb: ConvolverNode;
   private readonly music: Music;
 
@@ -76,7 +86,7 @@ export class Soundscape {
 
   constructor(
     private readonly ctx: AudioContext,
-    muted: boolean,
+    levels: Levels,
     private readonly eco: Ecosystem,
     private readonly robot: Robot,
     private readonly camera: Camera,
@@ -92,12 +102,12 @@ export class Soundscape {
     limiter.threshold.value = -8;
     limiter.knee.value = 6;
     limiter.ratio.value = 10;
-    this.master.gain.value = muted ? 0 : MASTER;
     this.master.connect(limiter).connect(ctx.destination);
     this.reverb.buffer = impulse(ctx, 5, 3);
     this.reverb.connect(this.master);
 
     const music = this.bus(MUSIC, MUSIC_REVERB);
+    this.musicLevel = music;
     // a slow echo for the bells to trail off into
     const echo = ctx.createDelay(2);
     echo.delayTime.value = 0.75;
@@ -108,9 +118,9 @@ export class Soundscape {
     tone.connect(this.reverb);
     this.music = new Music({ ctx, noise: this.noise, node: music });
 
-    this.effects.gain.value = EFFECTS;
-    this.effects.connect(this.master);
-    this.effects.connect(this.gain(EFFECTS_REVERB)).connect(this.reverb);
+    this.effectsLevel = this.gain(EFFECTS);
+    this.effects.connect(this.effectsLevel).connect(this.master);
+    this.effectsLevel.connect(this.gain(EFFECTS_REVERB)).connect(this.reverb);
 
     this.motorLevel = this.gain(0);
     this.motor = ctx.createOscillator();
@@ -142,10 +152,24 @@ export class Soundscape {
     wander.frequency.value = 0.37;
     wander.connect(this.gain(4)).connect(wingBeat.frequency);
     wander.start();
+    this.setLevels(levels);
   }
 
-  mute(muted: boolean): void {
-    this.master.gain.setTargetAtTime(muted ? 0 : MASTER, this.ctx.currentTime, 0.1);
+  setLevels(levels: Levels): void {
+    const now = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(levels.muted ? 0 : MASTER, now, 0.1);
+    this.musicLevel.gain.setTargetAtTime(loudness(levels.music), now, 0.05);
+    this.effectsLevel.gain.setTargetAtTime(EFFECTS * loudness(levels.effects), now, 0.05);
+  }
+
+  /** silences the world while the game is paused, or its moths and comets would drone on */
+  hold(paused: boolean): void {
+    this.effects.gain.setTargetAtTime(paused ? 0 : 1, this.ctx.currentTime, 0.1);
+  }
+
+  /** a chime at the effects volume, so it can be heard while it's being set */
+  chime(): void {
+    bell(this.out(this.effectsLevel), this.ctx.currentTime, this.music.tonesFrom(79)[0] as number, 0.07, 1.5);
   }
 
   sync(wildness: number): void {
@@ -371,6 +395,11 @@ export class Soundscape {
 function boom(out: Out, t: number, size: number, near: number): void {
   sweep(out, t, 90, 30, 1.6, 0.5 * size);
   burst(out, t, 'lowpass', 300 + 3500 * near * near, 0.7, 0.3 * size, 1.2 * size, 120);
+}
+
+/** a volume slider's position as a gain; squared because loudness isn't linear in gain */
+function loudness(volume: number): number {
+  return volume * volume;
 }
 
 function falloff(distance: number, range: number): number {

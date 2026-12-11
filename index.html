@@ -429,16 +429,106 @@
       #hud [hidden] {
         display: none;
       }
-      #help {
+      .pause-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #f0e6f6;
+        background: #0a061499;
+        backdrop-filter: blur(3px);
+        animation: fade-in 0.2s ease-out;
+      }
+      .pause-screen[hidden] {
+        display: none;
+      }
+      .pause-screen .panel {
+        width: 400px;
+        max-height: calc(100vh - 64px);
+        overflow-y: auto;
+        padding: 24px 28px;
+        border-radius: 18px;
+        background: #2a1f44e6;
+        font-size: 14px;
+      }
+      .pause-screen h2 {
+        margin: 0 0 16px;
+        font-size: 28px;
+        font-weight: 600;
+      }
+      .pause-screen h3 {
+        margin: 24px 0 10px;
+        font-size: 11px;
+        font-weight: normal;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8ffff0;
+      }
+      .pause-screen .buttons {
+        display: flex;
+        gap: 10px;
+      }
+      .pause-screen button {
+        font: inherit;
+        color: inherit;
+        padding: 8px 16px;
+        border-radius: 10px;
+        border: 1px solid #f0e6f640;
+        background: transparent;
+        cursor: pointer;
+      }
+      .pause-screen button:hover {
+        border-color: #f0e6f6a0;
+      }
+      .pause-screen button.primary {
+        background: #8ffff0;
+        color: #1c1430;
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .pause-screen .setting {
+        display: grid;
+        grid-template-columns: 80px 1fr;
+        align-items: center;
+        margin: 6px 0;
+      }
+      .pause-screen input {
+        margin: 0;
+        accent-color: #8ffff0;
+      }
+      .pause-screen input[type='checkbox'] {
+        justify-self: start;
+      }
+      .pause-screen .controls {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 14px;
+        margin: 0;
+      }
+      .pause-screen dd {
+        margin: 0;
+        opacity: 0.85;
+      }
+      .pause-screen kbd {
+        display: inline-block;
+        min-width: 1.4em;
+        padding: 0 5px;
+        border-radius: 5px;
+        border: 1px solid #f0e6f660;
+        border-bottom-width: 2px;
+        font: inherit;
+        font-size: 12px;
+        text-align: center;
+        line-height: 1.5;
+      }
+      #error {
         position: fixed;
         left: 16px;
         top: 14px;
         max-width: 420px;
         color: #e8dcf0;
-        opacity: 0.6;
         font-size: 13px;
-        letter-spacing: 0.02em;
-        pointer-events: none;
         text-shadow: 0 1px 2px #0008;
       }
     </style>
@@ -446,10 +536,7 @@
   <body>
     <div id="app"></div>
     <div id="hud"></div>
-    <div id="help">
-      W/S drive · A/D steer · Shift boost · click to plant, harvest or pollinate · hold right mouse to grow · 1–9 pick seeds · Q/E or
-      middle-drag look around · scroll to zoom · Tab planet view · M mute
-    </div>
+    <div id="error" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -44,7 +44,8 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 
 - **Title screen**: the barren planet turns slowly behind the game's name. It offers Continue when there's a save for this seed, and New game, which asks again before throwing a garden away.
 - **Intro**: about fifteen seconds, skippable with any key. The robot streaks down out of the sky like a comet, the camera dives in from the planet view, and it crashes, bounces and rights itself. Captions set up the story: a barren planet, a dented gardening robot with a pouch of seeds, and the mission to bring the world back to life.
-- **Tutorial**: a card of hints for the first few minutes, with a button to skip it. Steps cover driving, comets, the camera, planting, the grow beam, pollinating, harvesting and the planet view, then the mission. A step only shows once it's relevant (the comet step waits for a comet, pollinating for a flower), and a step the player has already done is never shown. Progress belongs to the player, not the planet, so it's stored once rather than in each save.
+- **Tutorial**: a card of hints for the first few minutes, with a button to skip it. Steps cover driving, comets, the camera, planting, the grow beam, pollinating, harvesting, the planet view and the pause menu, then the mission. A step only shows once it's relevant (the comet step waits for a comet, pollinating for a flower), and a step the player has already done is never shown. Progress belongs to the player, not the planet, so it's stored once rather than in each save.
+- **Pause menu**: Esc pauses the game and opens a menu with the full list of controls, so they don't need to sit on screen all the time. It also has the music and effects volumes, mute, and New game (asking again first, as on the title screen). The world stops while paused, and it saves. The music plays on, but the world's sounds fall quiet.
 
 ## The robot
 
@@ -153,7 +154,7 @@ Combined into a value from 0 to 1. At 1, the planet is rewilded and the first ve
 
 ## Sound
 
-Everything is synthesised with Web Audio, with no samples, in keeping with the procedural look. Audio starts on the first click or key press (the browser requires one), pauses while the page is hidden, and M mutes it.
+Everything is synthesised with Web Audio, with no samples, in keeping with the procedural look. Audio starts on the first click or key press (the browser requires one), pauses while the page is hidden, and M mutes it. The pause menu sets the music and effects volumes, which are stored for the player rather than in each save.
 
 - **Music**: sparse generative ambient in D major. Soft pads drift between five chords every 14–22 seconds, a bell melody wanders between nearby chord notes, and a deep bass note sometimes sits under a chord. On a barren planet there's a note every few seconds and the pads come and go. As wildness rises, the pads fill in and brighten, notes come more often, short phrases appear and octave sparkles join in. The pads and bells share a long reverb and the bells trail into a slow echo.
 - **Effects** are quiet and sit under the music. They're as loud as they are near the robot and panned to where they are on screen. The robot whirs and its treads patter as it drives, and the boosters roar. The grow beam hums on the current chord's root and fifth. Moths flutter, louder the more are nearby. Hoppers chirp as they take off and pat as they land. A falling comet whistles down in pitch, then thuds and roars as it lands, duller on the far side of the planet. Planting, harvesting, pollinating and opening a comet have small sounds, and the chimes use notes from the current chord so they stay in tune with the music. The intro's crash has a thud, a clang and a clank for each bounce.

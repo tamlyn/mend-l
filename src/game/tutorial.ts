@@ -13,6 +13,7 @@ export interface TutorialWorld {
   /** whether a comet is falling or waiting to be picked up */
   cometDown: boolean;
   flowering: boolean;
+  menuOpened: boolean;
 }
 
 interface Step {
@@ -72,6 +73,11 @@ const STEPS: Step[] = [
     id: 'planet',
     text: 'Press {Tab} to see the whole planet and how wild it is.',
     done: (w) => w.surveyed,
+  },
+  {
+    id: 'menu',
+    text: 'Press {Esc} to pause. The pause menu lists all the controls and has the sound settings.',
+    done: (w, shown) => w.menuOpened || shown > 12,
   },
   {
     id: 'mission',
