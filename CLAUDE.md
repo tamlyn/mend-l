@@ -17,7 +17,7 @@ npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--every 6] [--idle]   # hea
 npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000   # screenshot; needs the dev server running
 ```
 
-The README documents the full `shoot` key syntax and the URL parameters used for testing (`seed`, `tod`, `zoom`, `yaw`, `freeze`, `demo`, `speed`, `comet`, `wild`, `rewilded`, `fresh`, `save`). Use `save=0` or `demo=1` for experiments so a real save in localStorage isn't overwritten.
+The README documents the full `shoot` key syntax and the URL parameters used for testing (`seed`, `tod`, `zoom`, `yaw`, `freeze`, `demo`, `speed`, `comet`, `wild`, `rewilded`, `fresh`, `save`, `title`, `tutorial`). Use `save=0` or `demo=1` for experiments so a real save in localStorage isn't overwritten.
 
 To check visual changes, take screenshots with `tools/shoot.ts` into `shots/` (gitignored) and look at them. `tools/launch.ts` finds a Chromium launch recipe that has a real WebGPU adapter and caches it in `.cache/webgpu-flags.json`. The page exposes `window.__garden` (`src/core/hooks.ts`) with `ready`, `error`, `settle(frames)` and render stats for the tooling.
 

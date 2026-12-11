@@ -129,7 +129,7 @@ export class CometView {
   }
 }
 
-function glow(color: Color, intensity: number, opacity: number): MeshBasicNodeMaterial {
+export function glow(color: Color, intensity: number, opacity: number): MeshBasicNodeMaterial {
   return new MeshBasicNodeMaterial({
     color: color.clone().multiplyScalar(intensity),
     transparent: true,

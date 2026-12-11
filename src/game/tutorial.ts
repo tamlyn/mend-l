@@ -1,0 +1,144 @@
+import type { Hud } from '../ui/hud';
+import type { Gardener } from './gardener';
+
+/** what the tutorial needs to know about the game to tell when a step is done */
+export interface TutorialWorld {
+  tally: Gardener['tally'];
+  /** metres driven so far this session */
+  driven: number;
+  /** whether the player has turned or zoomed the view */
+  looked: boolean;
+  /** whether the player has opened the planet view themselves */
+  surveyed: boolean;
+  /** whether a comet is falling or waiting to be picked up */
+  cometDown: boolean;
+  flowering: boolean;
+}
+
+interface Step {
+  id: string;
+  /** `{Key}` is drawn as a key cap */
+  text: string;
+  /** when the step can be shown; steps wait their turn until then */
+  ready?: (w: TutorialWorld) => boolean;
+  /** @param shown seconds the step has been on screen */
+  done: (w: TutorialWorld, shown: number) => boolean;
+}
+
+/**
+ * Earlier steps come first, but a step only shows once it's ready, so later
+ * ones fill in while it waits. A step done early, before it's shown, is never
+ * shown at all.
+ */
+const STEPS: Step[] = [
+  {
+    id: 'drive',
+    text: 'Drive with {W} and {S}, and steer with {A} and {D}.',
+    done: (w) => w.driven > 8,
+  },
+  {
+    id: 'comet',
+    text: 'A comet has come down! Comets bring new seeds or energy. Follow the marker to pick it up. Hold {Shift} to boost, which burns energy.',
+    ready: (w) => w.cometDown,
+    done: (w) => w.tally.collected > 0,
+  },
+  {
+    id: 'look',
+    text: 'Turn the view with {Q} and {E}, or drag with the middle mouse button. Scroll to zoom in and out.',
+    done: (w) => w.looked,
+  },
+  {
+    id: 'plant',
+    text: 'Click the ground near the robot to plant a seed. Number keys pick which kind.',
+    done: (w) => w.tally.planted > 0,
+  },
+  {
+    id: 'grow',
+    text: 'Point at a plant and hold the right mouse button to beam energy into it. The bar shows your energy, which recharges slowly.',
+    done: (w) => w.tally.beamed > 2,
+  },
+  {
+    id: 'pollinate',
+    text: 'Your plant is flowering. Click a flower to collect its pollen, then click another to dust it. Cross two species and the seeds will be a new hybrid.',
+    ready: (w) => w.flowering,
+    done: (w) => w.tally.dusted > 0,
+  },
+  {
+    id: 'harvest',
+    text: 'Plants grow on their own, just slowly. When one goes to seed, click it to harvest the seeds.',
+    done: (w) => w.tally.harvested > 0,
+  },
+  {
+    id: 'planet',
+    text: 'Press {Tab} to see the whole planet and how wild it is.',
+    done: (w) => w.surveyed,
+  },
+  {
+    id: 'mission',
+    text: 'Plant cover, plenty of species and animals all make the planet wilder. Once it can look after itself, your work is done.',
+    done: (_, shown) => shown > 12,
+  },
+];
+
+const KEY = 'space-garden:tutorial';
+
+/**
+ * Hints that walk a new player through the controls and ideas in their first
+ * few minutes. Progress belongs to the player rather than a planet, so it's
+ * stored once, not per save.
+ */
+export class Tutorial {
+  private readonly done: Set<string>;
+  private current: Step | null = null;
+  private shown = 0;
+
+  /**
+   * @param restart start from the beginning, ignoring stored progress
+   * @param persist whether to store progress
+   */
+  constructor(
+    private readonly hud: Hud,
+    private readonly persist: boolean,
+    restart = false,
+  ) {
+    this.done = new Set(restart ? [] : readProgress());
+    hud.onSkipTutorial = () => {
+      for (const s of STEPS) this.done.add(s.id);
+      this.store();
+      hud.setTutorial(null);
+    };
+  }
+
+  get finished(): boolean {
+    return STEPS.every((s) => this.done.has(s.id));
+  }
+
+  update(dt: number, w: TutorialWorld): void {
+    for (const s of STEPS) {
+      if (!this.done.has(s.id) && s.done(w, s === this.current ? this.shown : 0)) {
+        this.done.add(s.id);
+        this.store();
+      }
+    }
+    const next = STEPS.find((s) => !this.done.has(s.id) && (s.ready?.(w) ?? true)) ?? null;
+    if (next !== this.current) {
+      this.current = next;
+      this.shown = 0;
+    }
+    this.shown += dt;
+    this.hud.setTutorial(next?.text ?? null);
+  }
+
+  private store(): void {
+    if (this.persist) localStorage.setItem(KEY, JSON.stringify([...this.done]));
+  }
+}
+
+function readProgress(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}

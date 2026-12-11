@@ -40,6 +40,12 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 - A spatial hash on 3D positions, for neighbour queries such as crowding, pollination range and animal targeting.
 - Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes.
 
+## Opening
+
+- **Title screen**: the barren planet turns slowly behind the game's name. It offers Continue when there's a save for this seed, and New game, which asks again before throwing a garden away.
+- **Intro**: about fifteen seconds, skippable with any key. The robot streaks down out of the sky like a comet, the camera dives in from the planet view, and it crashes, bounces and rights itself. Captions set up the story: a barren planet, a dented gardening robot with a pouch of seeds, and the mission to bring the world back to life.
+- **Tutorial**: a card of hints for the first few minutes, with a button to skip it. Steps cover driving, comets, the camera, planting, the grow beam, pollinating, harvesting and the planet view, then the mission. A step only shows once it's relevant (the comet step waits for a comet, pollinating for a flower), and a step the player has already done is never shown. Progress belongs to the player, not the planet, so it's stored once rather than in each save.
+
 ## The robot
 
 - A procedural low-poly robot: a boxy body on treads with a head on a neck. Expressive through animation, not detail.

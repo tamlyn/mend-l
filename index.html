@@ -278,6 +278,147 @@
         color: #f0e6f6;
         white-space: nowrap;
       }
+      #hud .caption {
+        position: absolute;
+        left: 50%;
+        bottom: 14%;
+        transform: translateX(-50%);
+        width: min(720px, 90vw);
+        text-align: center;
+      }
+      #hud .caption .line {
+        font-size: 24px;
+        letter-spacing: 0.01em;
+        text-shadow: 0 2px 12px #000c;
+        animation: fade-in 1s ease-out;
+      }
+      #hud .caption .skip {
+        margin-top: 14px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.45;
+      }
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      #hud .tutorial {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        width: 300px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #2a1f44d9;
+        border-left: 3px solid #8ffff0;
+        animation: fade-in 0.5s ease-out;
+      }
+      #hud .tutorial .label {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8ffff0;
+      }
+      #hud .tutorial p {
+        margin: 6px 0 8px;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      #hud .tutorial kbd {
+        display: inline-block;
+        min-width: 1.4em;
+        padding: 0 5px;
+        border-radius: 5px;
+        border: 1px solid #f0e6f660;
+        border-bottom-width: 2px;
+        font: inherit;
+        font-size: 12px;
+        text-align: center;
+        line-height: 1.5;
+      }
+      #hud .tutorial .skip {
+        pointer-events: auto;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: 12px;
+        opacity: 0.55;
+        cursor: pointer;
+      }
+      #hud .tutorial .skip:hover {
+        opacity: 0.9;
+        text-decoration: underline;
+      }
+      .title-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding-left: 9vw;
+        color: #f0e6f6;
+        background: linear-gradient(90deg, #0a0614e6 0%, #0a061499 35%, #0a061400 65%);
+        transition: opacity 0.9s;
+      }
+      .title-screen.gone {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .title-screen h1 {
+        margin: 0;
+        font-size: 72px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        background: linear-gradient(100deg, #8ffff0, #f6d27a 55%, #ffa8d4);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .title-screen .tagline {
+        max-width: 360px;
+        margin: 10px 0 32px;
+        font-size: 17px;
+        line-height: 1.5;
+        opacity: 0.8;
+      }
+      .title-screen .buttons {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .title-screen button {
+        font: inherit;
+        font-size: 15px;
+        color: inherit;
+        padding: 10px 22px;
+        border-radius: 12px;
+        border: 1px solid #f0e6f640;
+        background: #2a1f4499;
+        cursor: pointer;
+      }
+      .title-screen button:hover {
+        border-color: #f0e6f6a0;
+      }
+      .title-screen button.primary {
+        background: #8ffff0;
+        color: #1c1430;
+        border-color: transparent;
+        font-weight: 600;
+        font-size: 17px;
+        padding: 12px 30px;
+      }
+      .title-screen .small {
+        position: absolute;
+        bottom: 24px;
+        font-size: 12px;
+        opacity: 0.4;
+      }
       /* last, so it beats the display set on each element */
       #hud [hidden] {
         display: none;

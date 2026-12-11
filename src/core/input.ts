@@ -52,6 +52,11 @@ export class Input {
     return this.presses.has(code);
   }
 
+  /** whether any key or mouse button went down this frame */
+  get anyPressed(): boolean {
+    return this.presses.size > 0;
+  }
+
   /** wheel notches this frame; positive is scrolling down (zooming out) */
   get wheelSteps(): number {
     return this.wheel;

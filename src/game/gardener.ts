@@ -48,6 +48,8 @@ export class Gardener {
   selected: number | null = null;
   readonly cursor = new CursorRing();
   readonly beam = new GrowBeam();
+  /** what the player has done so far this session, which the tutorial watches */
+  readonly tally = { planted: 0, beamed: 0, harvested: 0, dusted: 0, collected: 0 };
   private readonly raycaster = new Raycaster();
   private pollen: Pollen | null = null;
   /** species already announced */
@@ -81,6 +83,7 @@ export class Gardener {
 
   /** unpack a comet's cargo */
   receive(payload: Payload): void {
+    this.tally.collected++;
     if (payload.kind === 'energy') {
       this.energy = Math.min(MAX_ENERGY, this.energy + payload.amount);
       this.hud.toast(`+${payload.amount} energy`);
@@ -134,6 +137,7 @@ export class Gardener {
     if (input.held('Mouse2') && this.energy > 0) {
       this.energy = Math.max(0, this.energy - BEAM_COST * dt);
       p.boost = BEAM_BOOST;
+      this.tally.beamed += dt;
       this.beam.show(this.robot.headPosition(_a), plantCenter(p, _b), dt);
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
@@ -144,6 +148,7 @@ export class Gardener {
   private harvest(p: Plant): void {
     const counts = new Map<number, number>();
     const seeds = this.garden.harvest(p);
+    this.tally.harvested++;
     for (const s of seeds) {
       this.library.add(s);
       counts.set(s.species, (counts.get(s.species) ?? 0) + 1);
@@ -166,6 +171,7 @@ export class Gardener {
         if (!click) return `Click to dust with ${this.nameOf(carried.species)} pollen`;
         this.garden.pollinate(p, carried.genome);
         this.pollen = null;
+        this.tally.dusted++;
         this.hud.toast(carried.species === p.species ? 'Pollinated' : 'Cross-pollinated! Its seeds will be hybrids');
         return '';
       }
@@ -200,7 +206,7 @@ export class Gardener {
     const name = this.nameOf(this.selected as number);
     if (input.pressed('Mouse0')) {
       const taken = this.library.take(this.selected as number);
-      if (taken) this.garden.plant(taken, dir);
+      if (taken && this.garden.plant(taken, dir)) this.tally.planted++;
       return null;
     }
     return `Click to plant ${name}`;

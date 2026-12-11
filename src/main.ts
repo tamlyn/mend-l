@@ -19,6 +19,9 @@ import { Hud } from './ui/hud';
 import { CometView, cometHead } from './render/cometView';
 import { cometMarkers } from './game/waypoints';
 import { clearSave, readSave, writeSave } from './game/save';
+import { Intro } from './game/intro';
+import { Tutorial } from './game/tutorial';
+import { showTitle } from './ui/title';
 
 /** how close the robot must drive to pick up a landed comet, in metres */
 const COLLECT_RADIUS = 2.5;
@@ -26,6 +29,10 @@ const COLLECT_RADIUS = 2.5;
 const AUTOSAVE = 30;
 /** how far ahead to look for a comet coming into view, so the zoom out has time to happen */
 const GLANCE_LEAD = 0.5;
+/** how fast the title screen swings round the planet, as yaw input from -1 to 1 */
+const TITLE_ORBIT = 0.08;
+/** set just before reloading for a new game, so the title screen isn't shown twice */
+const NEW_GAME = 'space-garden:new-game';
 
 const params = new URLSearchParams(location.search);
 const hooks = installHooks();
@@ -65,6 +72,8 @@ async function boot(): Promise<void> {
   rig.rotate(Number(params.get('yaw') ?? 0));
   rig.snap();
 
+  const help = document.getElementById('help') as HTMLElement;
+  help.hidden = true;
   const sky = new Sky(scene, planet.radius);
   const tod = params.get('tod');
   if (tod !== null) sky.timeOfDay = Number(tod);
@@ -94,6 +103,15 @@ async function boot(): Promise<void> {
   let won = saved?.won ?? false;
   let sinceSave = 0;
 
+  /** a new game on this planet; reloading is simpler than tearing everything down */
+  const newGame = (): void => {
+    // stop the unload handlers saving the old game again
+    saving = false;
+    clearSave(seed);
+    sessionStorage.setItem(NEW_GAME, '1');
+    location.reload();
+  };
+
   const save = (): void => {
     if (!saving) return;
     sinceSave = 0;
@@ -113,15 +131,9 @@ async function boot(): Promise<void> {
     rig.setLevel('planet');
     hud.celebrate(
       { minutes: played / 60, species: eco.wildness.species, animals: eco.wildness.animals },
-      () => {
-        // stop the unload handlers saving the finished game again
-        saving = false;
-        clearSave(seed);
-        location.reload();
-      },
+      newGame,
     );
   };
-  if (params.get('rewilded') === '1') celebrate();
   scene.add(gardenView.object, gardener.cursor.object, gardener.beam.object, cometView.object, faunaView.object);
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
@@ -138,19 +150,61 @@ async function boot(): Promise<void> {
   hooks.settle = (frames) =>
     new Promise((resolve) => waiters.push({ frame: hooks.stats.frame + frames, resolve }));
 
-  let last = performance.now();
-  let fpsAccum = 0;
-  let fpsFrames = 0;
-  renderer.setAnimationLoop(() => {
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
+  type Mode = 'title' | 'intro' | 'play';
+  let mode: Mode = 'title';
+  let intro: Intro | null = null;
+  const tutorialParam = params.get('tutorial');
+  const tutorial = tutorialParam === '0' ? null : new Tutorial(hud, saving, tutorialParam === '1');
+  /** metres driven this session, for the tutorial */
+  let driven = 0;
+  let looked = false;
+  /** whether the player has opened the planet view themselves */
+  let surveyed = false;
+  const lastPosition = robot.position.clone();
 
-    if (input.pressed('Tab')) rig.setLevel(rig.levelName === 'planet' ? 'walk' : 'planet');
+  const startIntro = (): void => {
+    mode = 'intro';
+    intro = new Intro(robot, rig, hud);
+    scene.add(intro.object);
+  };
+  const startPlay = (): void => {
+    mode = 'play';
+    intro = null;
+    hud.playing = true;
+    lastPosition.copy(robot.position);
+    if (params.get('rewilded') === '1') celebrate();
+  };
+
+  hud.playing = false;
+  const newGameChosen = sessionStorage.getItem(NEW_GAME) !== null;
+  sessionStorage.removeItem(NEW_GAME);
+  if (params.get('title') === '0') startPlay();
+  else if (newGameChosen && !saved) startIntro();
+  else {
+    rig.setLevel('planet');
+    rig.snap();
+    robot.object.visible = saved !== null;
+    void showTitle(saved !== null).then((choice) => {
+      if (choice === 'new' && saved) newGame();
+      else if (choice === 'new') startIntro();
+      else {
+        rig.setLevel('walk');
+        startPlay();
+      }
+    });
+  }
+
+  /** a frame of the game proper; returns the view's yaw input */
+  const playFrame = (dt: number): number => {
+    if (input.pressed('Tab')) {
+      rig.setLevel(rig.levelName === 'planet' ? 'walk' : 'planet');
+      surveyed ||= rig.levelName === 'planet';
+    }
     let turn = 0;
     if (input.held('KeyQ')) turn += 1;
     if (input.held('KeyE')) turn -= 1;
     rig.rotate(-input.drag * 0.005);
+    looked ||= turn !== 0 || input.drag !== 0 || input.wheelSteps !== 0;
 
     let throttle = 0;
     let steer = 0;
@@ -160,25 +214,20 @@ async function boot(): Promise<void> {
     if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
     const boosting = throttle > 0 && (input.held('ShiftLeft') || input.held('ShiftRight')) && gardener.boost(dt);
     robot.update(dt, throttle, steer, boosting);
+    driven += lastPosition.distanceTo(robot.position);
+    lastPosition.copy(robot.position);
     gardener.update(dt, input);
     for (const kind of eco.update(dt * speed, robot.dir)) {
       hud.toast(kind === 'moths' ? 'Moths have risen from the ground' : 'A hopper has come up out of the ground');
     }
-    gardenView.sync(garden);
-    ground.sync(life);
-    faunaView.sync(fauna, dt * speed);
-    const wild = eco.wildness;
     played += dt * speed;
-    if (!won && wild.score >= 1) {
+    if (!won && eco.wildness.score >= 1) {
       won = true;
       celebrate();
       save();
     }
     sinceSave += dt;
     if (sinceSave > AUTOSAVE) save();
-    const look = forcedWild ?? wild.score;
-    wildnessLevel.value = look;
-    post.setWildness(look);
     const newest = comets.comets.at(-1);
     if (newest && newest.id > lastComet) {
       lastComet = newest.id;
@@ -192,14 +241,49 @@ async function boot(): Promise<void> {
       incoming = null;
     }
     for (const c of comets.collect(robot.position, COLLECT_RADIUS)) gardener.receive(c.payload);
-    cometView.sync(comets, dt * speed);
     hud.setMarkers(cometMarkers(comets, rig.camera, robot.position, innerWidth, innerHeight));
+    if (tutorial && !tutorial.finished) {
+      tutorial.update(dt, {
+        tally: gardener.tally,
+        driven,
+        looked,
+        surveyed,
+        cometDown: comets.comets.length > 0,
+        flowering: garden.plants.some((p) => p.phase === 'flowering'),
+      });
+    }
+    help.hidden = !(tutorial?.finished ?? true);
     // a slow victory lap round the planet while the celebration is up
     if (hud.celebrating) turn += 0.1;
-    rig.update(dt, turn, input.wheelSteps);
+    return turn;
+  };
+
+  let last = performance.now();
+  let fpsAccum = 0;
+  let fpsFrames = 0;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    let turn = 0;
+    if (mode === 'play') turn = playFrame(dt);
+    else if (mode === 'intro') {
+      if (intro?.update(dt, input.anyPressed)) startPlay();
+    } else turn = TITLE_ORBIT;
+
+    gardenView.sync(garden);
+    ground.sync(life);
+    faunaView.sync(fauna, dt * speed);
+    cometView.sync(comets, dt * speed);
+    const wild = eco.wildness;
+    const look = forcedWild ?? wild.score;
+    wildnessLevel.value = look;
+    post.setWildness(look);
+    rig.update(dt, turn, mode === 'play' ? input.wheelSteps : 0);
     if (!frozen) sky.advance(dt);
     sky.update(robot.position, robot.dir, rig.camera.position, rig.altitude);
-    hud.setWildness(rig.levelName === 'planet' ? wild : null);
+    hud.setWildness(mode === 'play' && rig.levelName === 'planet' ? wild : null);
     post.render();
     input.endFrame();
 
@@ -236,6 +320,9 @@ boot().catch((e: unknown) => {
   const message = e instanceof Error ? e.message : String(e);
   hooks.error = message;
   const el = document.getElementById('help');
-  if (el) el.textContent = message;
+  if (el) {
+    el.textContent = message;
+    el.hidden = false;
+  }
   console.error(e);
 });

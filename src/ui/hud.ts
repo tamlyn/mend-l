@@ -29,7 +29,12 @@ export interface ScanInfo {
  */
 export class Hud {
   onSelect: (species: number) => void = () => {};
+  onSkipTutorial: () => void = () => {};
 
+  private readonly play = el('div', 'play');
+  private readonly caption = el('div', 'caption');
+  private readonly tutorial = el('div', 'tutorial');
+  private tutorialText = '';
   private readonly hotbar = el('div', 'hotbar');
   private readonly energy = el('div', 'energy');
   private readonly energyFill = el('div', 'fill');
@@ -50,10 +55,42 @@ export class Hud {
     const bottom = el('div', 'bottom');
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
-    root.append(this.markers, bottom, this.scan, this.toasts, this.wildness, this.celebration);
+    this.play.append(this.markers, bottom, this.scan, this.toasts, this.wildness, this.celebration, this.tutorial);
+    root.append(this.play, this.caption);
     this.celebration.hidden = true;
     this.wildness.hidden = true;
     this.scan.hidden = true;
+    this.tutorial.hidden = true;
+    this.caption.hidden = true;
+  }
+
+  /** shows or hides everything used while playing, as opposed to the intro's captions */
+  set playing(on: boolean) {
+    this.play.hidden = !on;
+  }
+
+  /** a line of story text for the intro; null hides it */
+  setCaption(text: string | null): void {
+    this.caption.hidden = text === null;
+    const line = this.caption.firstElementChild;
+    if (text === null || line?.textContent === text) return;
+    const next = el('div', 'line', text);
+    const skip = el('div', 'skip', 'Press any key to skip');
+    this.caption.replaceChildren(next, skip);
+  }
+
+  /** the current tutorial step, where `{Key}` becomes a key cap; null hides it */
+  setTutorial(text: string | null): void {
+    this.tutorial.hidden = text === null;
+    if (text === null || text === this.tutorialText) return;
+    this.tutorialText = text;
+    const body = el('p', '');
+    for (const [i, part] of text.split(/\{(\w+)\}/).entries()) {
+      body.append(i % 2 ? el('kbd', '', part) : part);
+    }
+    const skip = el('button', 'skip', 'Skip tutorial');
+    skip.addEventListener('click', () => this.onSkipTutorial());
+    this.tutorial.replaceChildren(el('div', 'label', 'Tutorial'), body, skip);
   }
 
   setHotbar(entries: HotbarEntry[], selected: number | null): void {

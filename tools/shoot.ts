@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, page: path = '', ...rest } = parseArgs(
     process.argv.slice(2),
   );
-  const q = new URLSearchParams({ freeze: '1', ...rest });
+  const q = new URLSearchParams({ freeze: '1', title: '0', tutorial: '0', ...rest });
   const url = `${BASE}/${path}?${q.toString()}`;
   console.log(`[shoot] ${url} → ${out}`);
 

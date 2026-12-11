@@ -70,6 +70,11 @@ export class CameraRig {
     this.glanceTime = 0;
   }
 
+  /** undo any swinging round the globe, so the planet view frames the robot again */
+  resetOrbit(): void {
+    this.orbit = 0;
+  }
+
   /** pull out to the planet view for a few seconds, then come back */
   glance(seconds: number): void {
     if (this.glanceTime <= 0) this.glanceFrom = this.level;
