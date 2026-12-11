@@ -59,7 +59,7 @@ Fixed pitch at each zoom level, following the robot in its local tangent frame. 
 
 - **Close**: for planting, harvesting, dusting and scanning.
 - **Walk**: the default 3/4 view.
-- **Planet**: the camera pulls right out to show the whole globe. Also shows the wildness score and species count. Toggle with Tab. Here Q/E and middle-drag swing the camera round the globe, to look over the whole garden.
+- **Planet**: the camera pulls right out to show the whole globe. Also shows the wildness score and its three bars, with cover given as a share of the planet against the 25% target. Above 50% it adds a tip on the bar that lags most, because late in the game it's not obvious what's holding the score back (usually diversity, which rewards an even mix rather than more of the common species). Toggle with Tab. Here Q/E and middle-drag swing the camera round the globe, to look over the whole garden.
 
 When a comet comes down the camera pulls out to the planet view, starting just before the comet comes into that view.
 

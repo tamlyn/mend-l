@@ -1,4 +1,7 @@
-import type { Wildness } from '../sim/wildness';
+import { TARGET_COVERAGE, type Wildness } from '../sim/wildness';
+
+/** wildness score, from 0 to 1, above which the panel suggests what to work on */
+const TIP_FROM = 0.5;
 
 export interface HotbarEntry {
   id: number;
@@ -166,10 +169,12 @@ export class Hud {
     this.wildness.replaceChildren(
       el('div', 'label', 'Wildness'),
       el('div', 'score', `${Math.round(w.score * 100)}%`),
-      traitRow('Cover', w.coverage, `${Math.round(w.coverage * 100)}%`),
+      traitRow('Cover', w.coverage, `${Math.round(w.coverage * TARGET_COVERAGE * 100)}% of ${TARGET_COVERAGE * 100}%`),
       traitRow('Diversity', w.diversity, `${w.species} species`),
       traitRow('Fauna', w.fauna, w.animals === 1 ? '1 animal' : `${w.animals} animals`),
     );
+    const tip = wildnessTip(w);
+    if (tip) this.wildness.append(el('div', 'tip', tip));
   }
 
   get celebrating(): boolean {
@@ -213,6 +218,15 @@ function duration(minutes: number): string {
 }
 
 /** a labelled bar from 0 to 1 */
+/** advice on the bar that lags most, once the early game is over and it's no longer obvious */
+function wildnessTip(w: Wildness): string | null {
+  if (w.score < TIP_FROM || w.score >= 1) return null;
+  const lowest = Math.min(w.coverage, w.diversity, w.fauna);
+  if (lowest === w.diversity) return 'Plant more of your rarest species. Diversity rewards an even mix, not lots of one kind.';
+  if (lowest === w.coverage) return 'Plant on bare ground, away from your garden, to bring more of the planet to life.';
+  return 'Animals come to dense patches of mixed plants in flower.';
+}
+
 function traitRow(label: string, value: number, text: string): HTMLElement {
   const row = el('div', 'trait');
   const bar = el('div', 'bar');
