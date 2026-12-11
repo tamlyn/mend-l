@@ -10,7 +10,7 @@ import {
   type Matrix4,
   type Object3D,
 } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cross, luminance, mix, positionGeometry, saturate, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
@@ -46,11 +46,11 @@ export function plantColors(g: Genome): PlantColors {
  */
 const INSTANCE_ATTRIBUTES = ['iPlace', 'iTurn', 'iFoliage', 'iAccent', 'iPetal'] as const;
 type InstanceAttribute = (typeof INSTANCE_ATTRIBUTES)[number];
-const VERTEX_ATTRIBUTES = ['position', 'normal', 'anchor', 'part'] as const;
+const VERTEX_ATTRIBUTES = ['position', 'normal', 'part', 'anchor0', 'anchor1', 'anchor2', 'windows01', 'window2'] as const;
 
 /** one material for every plant; colours come from per-instance attributes */
 function createMaterial(): MeshStandardNodeMaterial {
-  const part = attribute<'vec4'>('part', 'vec4');
+  const part = attribute<'vec2'>('part', 'vec2');
   const role = part.x;
   const foliageGlowing = attribute<'vec4'>('iFoliage', 'vec4');
   const foliage = foliageGlowing.xyz;
@@ -67,12 +67,23 @@ function createMaterial(): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
   mat.colorNode = base.mul(part.y);
 
-  // Each part swells out from where it joins the plant over its own slice of
-  // the plant's growth, easing out. A part whose end comes before its start
-  // shrinks instead.
-  const t = saturate(accentGrowth.w.sub(part.z).div(part.w.sub(part.z)));
-  const anchor = attribute<'vec3'>('anchor', 'vec3');
-  const grown = mix(anchor, positionGeometry, t.mul(t.oneMinus().add(1)));
+  // Each part swells out from where it joins its parent over its own slice
+  // of the plant's growth, easing out, then is carried along by each
+  // ancestor still growing. A window whose end comes before its start
+  // shrinks the part instead.
+  const growth = accentGrowth.w;
+  const grow = (p: Node<'vec3'>, anchor: Node<'vec3'>, start: Node<'float'>, end: Node<'float'>): Node<'vec3'> => {
+    const t = saturate(growth.sub(start).div(end.sub(start)));
+    return mix(anchor, p, t.mul(t.oneMinus().add(1)));
+  };
+  const windows = attribute<'vec4'>('windows01', 'vec4');
+  const last = attribute<'vec2'>('window2', 'vec2');
+  const grown = grow(
+    grow(grow(positionGeometry, attribute<'vec3'>('anchor0', 'vec3'), windows.x, windows.y), attribute<'vec3'>('anchor1', 'vec3'), windows.z, windows.w),
+    attribute<'vec3'>('anchor2', 'vec3'),
+    last.x,
+    last.y,
+  );
   const place = attribute<'vec4'>('iPlace', 'vec4');
   const turn = attribute<'vec4'>('iTurn', 'vec4');
   const v = grown.mul(place.w);

@@ -101,7 +101,7 @@ Thousands of plants that each look unique would be expensive. The trade-off:
 
 - Shape traits are rounded to a few levels each. Plants with the same rounded shape share one generated mesh, drawn as an `InstancedMesh`.
 - Colour, glow and growth are set per instance, so colours stay continuous even though shapes are shared.
-- Plants grow part by part. The generators emit parts in growth order, and each vertex records where its part joins the plant and the slice of growth over which it swells out. The vertex shader grows the parts from the plant's growth, so a plant starts as a seed, puts up a shoot, then adds leaves and branches one at a time. Flowers open the same way on their own clock when the plant flowers.
+- Plants grow part by part. The generators emit parts in growth order, and each vertex records where its part joins its parent and the slice of growth over which it swells out. The vertex shader grows the parts from the plant's growth, and a part is carried along as its parent grows. So a plant starts as a seed, a first leaf pops out on a short shoot and rides up as the stem lengthens, and more leaves and branches follow. Growth nests three parts deep; an ancestor that has finished growing before a part starts doesn't count towards that limit. Flowers open the same way on their own clock when the plant flowers.
 - Meshes are generated lazily and cached.
 - Budget: about 4,000 plants for the first version.
 
@@ -156,14 +156,9 @@ All eight milestones of the first version are done: world, plants, gardening, co
 ## Feedback to address
 
 - **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Plant parts already carry their own growth timing in the mesh, and flowers open on a separate per-instance clock, so seed heads could ripen the same way.
-- **Plants are too small.** Mature Tuftlings are shorter than the robot. Some species should be big, up to tree height.
-- **Even dense planting looks barren.** More species at different canopy layers (ground cover, shrubs, trees) should help.
 - **Hand pollination and hybridising is hard to make sense of.** It could be really cool, but it's easy to ignore at the moment. Maybe it becomes a mechanic for later stages (a later planet, or once moths show what crossing does) instead of being there from the start.
 - **The flowering window is short for hand pollination** (40 s, and less under the grow beam). If carrying pollen between flowers feels fiddly, lengthen it or let pollen be applied to a plant that's about to flower.
-- **Tall plants behind the robot can swallow the close camera.** Plants between the camera and the robot should fade, or the camera should rise over them.
 - **The robot drives through plants.** It feels wrong, but solid plants can trap the robot in dense planting, since hand planting packs plants closer than the robot is wide. Options: collide only with the stems of plants taller than the robot, or have plants bend and spring back as it pushes through.
-- **The robot sometimes starts with no head**, seemingly at random. A zero-length frame would make the head's rotation NaN, which hides it for good, so that's guarded, but the bug hasn't been reproduced, so it may be something else. A screenshot when it next happens would help.
-- **Targeting plants in a dense patch.** Picking prefers the plant the pointer is most centred on, and ones ready to act on. If it's still fiddly, a click could harvest every ripe plant within a metre or so of where it lands.
 
 ## Ideas for later
 
