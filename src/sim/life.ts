@@ -35,7 +35,7 @@ export class LifeField {
   changed: number[] = [];
   /** share of the planet that's alive */
   coverage = 0;
-  private readonly radius: number;
+  readonly radius: number;
   private readonly grid = new Map<number, number[]>();
   /** grid cells per axis, so a cell's coordinates pack into one number */
   private readonly span: number;
@@ -107,6 +107,19 @@ export class LifeField {
     // views can't patch from the previous version, so they redraw everything
     this.version += 2;
     this.changed = [];
+  }
+
+  /** how alive the ground is at `dir`, from its closest sample */
+  at(dir: Vector3): number {
+    return this.life[this.nearest(dir)] as number;
+  }
+
+  /** the mean life within `reach` metres of `dir` */
+  around(dir: Vector3, reach: number): number {
+    const near = this.near(dir, reach);
+    let sum = 0;
+    for (const i of near) sum += this.life[i] as number;
+    return near.length ? sum / near.length : 0;
   }
 
   /** index of the sample closest to `dir` */

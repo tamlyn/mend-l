@@ -14,7 +14,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cross, luminance, mix, positionGeometry, saturate, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
-import { nightHere, wildnessLevel } from './world';
+import { nightHere, wildnessHere } from './world';
 
 export interface PlantColors {
   foliage: Color;
@@ -91,14 +91,15 @@ function createMaterial(): MeshStandardNodeMaterial {
   mat.positionNode = rotated.add(place.xyz);
 
   // Bioluminescence: a glowing species' flowers and accents brighten at night,
-  // more so the wilder the planet, and its foliage joins in. Petals also carry
+  // more so the wilder their surroundings, and its foliage joins in. Petals also carry
   // their own daytime glow, which lets seed heads stand out on any species.
   const glow = foliageGlowing.w;
   const night = nightHere();
-  const nightBoost = glow.mul(night).mul(wildnessLevel.mul(2.5).add(0.5));
+  const wild = wildnessHere();
+  const nightBoost = glow.mul(night).mul(wild.mul(2.5).add(0.5));
   const petalGlow = petal.w.add(nightBoost);
   const accentGlow = glow.add(nightBoost);
-  const foliageGlow = glow.mul(night).mul(wildnessLevel).mul(0.4);
+  const foliageGlow = glow.mul(night).mul(wild).mul(0.4);
   mat.emissiveNode = base.mul(
     select(role.greaterThan(2.5), petalGlow, select(role.greaterThan(1.5), accentGlow, select(role.greaterThan(0.5), foliageGlow, 0))),
   );

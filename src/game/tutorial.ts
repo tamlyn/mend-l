@@ -1,3 +1,4 @@
+import type { Chapter } from '../sim/ecosystem';
 import type { Hud } from '../ui/hud';
 import type { Gardener } from './gardener';
 
@@ -10,8 +11,9 @@ export interface TutorialWorld {
   looked: boolean;
   /** whether the player has opened the planet view themselves */
   surveyed: boolean;
-  /** whether a comet is falling or waiting to be picked up */
-  cometDown: boolean;
+  /** whether a pod is falling or waiting to be picked up */
+  podDown: boolean;
+  chapter: Chapter;
   flowering: boolean;
   menuOpened: boolean;
 }
@@ -38,9 +40,9 @@ const STEPS: Step[] = [
     done: (w) => w.driven > 8,
   },
   {
-    id: 'comet',
-    text: 'A comet has come down! Comets bring new seeds or energy. Follow the marker to pick it up. Hold {Shift} to boost, which burns energy.',
-    ready: (w) => w.cometDown,
+    id: 'pod',
+    text: 'A cargo pod from the wreck has come down! Pods bring new seeds or energy. Follow the marker to pick it up. Hold {Shift} to boost, which burns energy.',
+    ready: (w) => w.podDown,
     done: (w) => w.tally.collected > 0,
   },
   {
@@ -59,19 +61,19 @@ const STEPS: Step[] = [
     done: (w) => w.tally.beamed > 2,
   },
   {
-    id: 'pollinate',
-    text: 'Your plant is flowering. Click a flower to collect its pollen, then click another to dust it. Cross two species and the seeds will be a new hybrid.',
-    ready: (w) => w.flowering,
-    done: (w) => w.tally.dusted > 0,
-  },
-  {
     id: 'harvest',
     text: 'Plants grow on their own, just slowly. When one goes to seed, click it to harvest the seeds.',
     done: (w) => w.tally.harvested > 0,
   },
   {
+    id: 'escape',
+    text: 'The crater walls are too steep to climb, and the landslide is too loose. But roots bind loose ground: plant your way up the landslide to climb out.',
+    ready: (w) => w.chapter === 1,
+    done: (w, shown) => w.chapter > 1 || shown > 15,
+  },
+  {
     id: 'planet',
-    text: 'Press {Tab} to see the whole planet and how wild it is.',
+    text: 'Press {Tab} to see the whole planet and what you\'re working towards.',
     done: (w) => w.surveyed,
   },
   {
@@ -80,8 +82,15 @@ const STEPS: Step[] = [
     done: (w, shown) => w.menuOpened || shown > 12,
   },
   {
+    id: 'pollinate',
+    text: 'With the lab you can cross plants by hand. Click a flower to collect its pollen, then click another to dust it. Cross two species and the seeds will be a new hybrid.',
+    ready: (w) => w.chapter > 1 && w.flowering,
+    done: (w) => w.tally.dusted > 0,
+  },
+  {
     id: 'mission',
-    text: 'Plant cover, plenty of species and animals all make the planet wilder. Once it can look after itself, your work is done.',
+    text: 'Plant cover, plenty of species and animals all bring the planet to life. Once the whole planet can look after itself, your work is done.',
+    ready: (w) => w.chapter > 1,
     done: (_, shown) => shown > 12,
   },
 ];

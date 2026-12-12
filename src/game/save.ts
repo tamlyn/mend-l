@@ -1,7 +1,7 @@
 import type { EcosystemSave } from '../sim/ecosystem';
 
 /** bump when the shape changes; older saves are then ignored */
-const VERSION = 2;
+const VERSION = 3;
 
 export interface GameSave {
   version: number;

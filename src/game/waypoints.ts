@@ -1,17 +1,18 @@
 import { Vector3, type Camera } from 'three';
-import type { Comets } from '../sim/comets';
+import { ENERGY_COLOR, SEED_COLOR } from '../render/podView';
+import type { Pods } from '../sim/pods';
 import type { Marker } from '../ui/hud';
 
 const EDGE = 48;
 
 /**
- * Screen markers for landed comets: a diamond over ones in view and an
+ * Screen markers for landed pods: a diamond over ones in view and an
  * arrow at the screen edge for the rest.
  */
-export function cometMarkers(comets: Comets, camera: Camera, robot: Vector3, width: number, height: number): Marker[] {
+export function podMarkers(pods: Pods, camera: Camera, robot: Vector3, width: number, height: number): Marker[] {
   const markers: Marker[] = [];
-  for (const c of comets.comets) {
-    if (!comets.landed(c)) continue;
+  for (const c of pods.pods) {
+    if (!pods.landed(c)) continue;
     _p.copy(c.target).addScaledVector(c.dir, 2).project(camera);
     // behind the camera, projection mirrors the point; flip it back
     const behind = _p.z > 1;
@@ -34,7 +35,7 @@ export function cometMarkers(comets: Comets, camera: Camera, robot: Vector3, wid
       y: py,
       angle,
       label: `${what} · ${metres} m`,
-      color: c.payload.kind === 'seeds' ? '#ffa8d4' : '#8ffff0',
+      color: `#${(c.payload.kind === 'seeds' ? SEED_COLOR : ENERGY_COLOR).getHexString()}`,
     });
   }
   return markers;

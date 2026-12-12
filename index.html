@@ -114,7 +114,7 @@
         transition: width 0.2s;
       }
       #hud .scan,
-      #hud .wildness {
+      #hud .goal {
         position: absolute;
         top: 16px;
         right: 16px;
@@ -131,13 +131,25 @@
         opacity: 0.75;
         margin: 2px 0 10px;
       }
-      #hud .wildness {
+      #hud .goal {
         left: 50%;
         right: auto;
+        width: 300px;
         transform: translateX(-50%);
         text-align: center;
       }
-      #hud .celebration {
+      #hud .goal > .label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.75;
+      }
+      #hud .goal p {
+        margin: 4px 0 0;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      #hud .card {
         position: absolute;
         left: 50%;
         bottom: 120px;
@@ -150,32 +162,28 @@
         pointer-events: auto;
         animation: rise 1.2s ease-out;
       }
-      #hud .celebration .label {
+      #hud .card .label {
         font-size: 11px;
         letter-spacing: 0.12em;
         text-transform: uppercase;
         color: #8ffff0;
       }
-      #hud .celebration .title {
+      #hud .card .title {
         font-size: 28px;
         font-weight: 600;
         margin: 4px 0 8px;
       }
-      #hud .celebration p {
+      #hud .card p {
         margin: 6px 0;
         opacity: 0.85;
       }
-      #hud .celebration .stats {
-        font-size: 14px;
-        opacity: 1;
-      }
-      #hud .celebration .buttons {
+      #hud .card .buttons {
         display: flex;
         gap: 10px;
         justify-content: center;
         margin-top: 14px;
       }
-      #hud .celebration button {
+      #hud .card button {
         font: inherit;
         color: inherit;
         padding: 8px 16px;
@@ -184,7 +192,7 @@
         background: transparent;
         cursor: pointer;
       }
-      #hud .celebration button.primary {
+      #hud .card button.primary {
         background: #8ffff0;
         color: #1c1430;
         border-color: transparent;
@@ -195,17 +203,6 @@
           opacity: 0;
           transform: translate(-50%, 20px);
         }
-      }
-      #hud .wildness > .label {
-        font-size: 11px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        opacity: 0.75;
-      }
-      #hud .wildness .score {
-        font-size: 30px;
-        font-weight: 600;
-        margin-bottom: 6px;
       }
       #hud .trait {
         display: grid;
@@ -227,12 +224,6 @@
       #hud .trait .value {
         text-align: right;
         opacity: 0.75;
-      }
-      #hud .wildness .tip {
-        margin-top: 10px;
-        font-size: 12px;
-        line-height: 1.4;
-        opacity: 0.85;
       }
       #hud .toasts {
         position: absolute;
@@ -453,9 +444,14 @@
         font-size: 14px;
       }
       .pause-screen h2 {
-        margin: 0 0 16px;
+        margin: 0 0 8px;
         font-size: 28px;
         font-weight: 600;
+      }
+      .pause-screen .goal {
+        margin: 0 0 18px;
+        line-height: 1.5;
+        opacity: 0.85;
       }
       .pause-screen h3 {
         margin: 24px 0 10px;

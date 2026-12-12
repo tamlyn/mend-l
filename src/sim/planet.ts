@@ -10,7 +10,32 @@ interface Crater {
 }
 
 /** upper bound on how far terrain rises above the nominal radius */
-const MAX_ELEVATION = 8;
+const MAX_ELEVATION = 10;
+
+// The basin the robot crash-lands in, in metres across the surface from its
+// centre. Its walls are too steep to climb, except up the landslide.
+/** where the floor ends and the walls start */
+const FLOOR = 22;
+/** where the walls reach the top */
+const RIM = 27;
+/** how far below the surrounding ground the floor lies */
+const BASIN_DEPTH = 10;
+/** how much the planet's hills are flattened in the basin, from 0 to 1 */
+const BASIN_CALM = 0.7;
+/** height of the raised lip round the rim */
+const LIP = 1.2;
+/** where the landslide starts to rise from the floor, and where it reaches the top */
+const SLIDE_TOE = 6;
+const SLIDE_TOP = 32;
+/** half the landslide's width, as an angle round the basin's centre, in radians */
+const SLIDE_HALF_WIDTH = 0.28;
+/** the angle over which the landslide's edges blend into the walls, in radians */
+const SLIDE_EDGE = 0.22;
+/** how far beyond the top of the landslide the lab came down */
+const LAB_OFFSET = 6;
+const LAB_RADIUS = 2.4;
+/** where the robot lands, back from the centre so the landslide is ahead */
+const SPAWN_OFFSET = 7;
 
 export interface Rock {
   dir: Vector3;
@@ -19,31 +44,93 @@ export interface Rock {
   seed: number;
 }
 
+/** something the robot can't drive through and nothing can grow on */
+export interface Obstacle {
+  dir: Vector3;
+  radius: number;
+}
+
+export interface Basin {
+  /** unit vector to the centre of the floor */
+  readonly center: Vector3;
+  /** unit tangent at the centre, pointing up the landslide */
+  readonly slide: Vector3;
+  /** where the robot crash-lands, facing up the landslide */
+  readonly spawn: Vector3;
+  /** the lab module, just beyond the top of the landslide */
+  readonly lab: Obstacle;
+}
+
 /**
  * The planet's shape: a sphere displaced by noise, craters and rocky
- * outcrops. Height is a pure function of direction so the mesh, the robot
- * and later the simulation all agree without raycasting.
+ * outcrops, and the deep basin where the game starts. Height is a pure
+ * function of direction so the mesh, the robot and the simulation all agree
+ * without raycasting.
  */
 export class Planet {
   readonly radius: number;
   readonly rocks: Rock[];
+  readonly basin: Basin;
+  /** rocks and the lab */
+  readonly obstacles: Obstacle[];
   private readonly seed: number;
   private readonly craters: Crater[];
+  private readonly side: Vector3;
 
   constructor(seed: number, radius = 50) {
     this.seed = seed;
     this.radius = radius;
     const rng = new Rng(seed ^ hashString('planet'));
+    const center = new Vector3(0.15, 0.2, 1).normalize();
+    const slide = tangentOf(center, new Vector3()).applyAxisAngle(center, rng.range(0, Math.PI * 2));
+    this.side = new Vector3().crossVectors(center, slide);
+    this.basin = {
+      center,
+      slide,
+      spawn: this.along(center, slide, -SPAWN_OFFSET),
+      lab: { dir: this.along(center, slide, SLIDE_TOP + LAB_OFFSET), radius: LAB_RADIUS },
+    };
     this.craters = [];
-    for (let i = 0; i < 7; i++) {
-      this.craters.push({
-        center: randomDir(rng),
-        size: rng.range(0.08, 0.22),
-        depth: rng.range(1.5, 3.5),
-      });
+    while (this.craters.length < 7) {
+      const crater = { center: randomDir(rng), size: rng.range(0.08, 0.22), depth: rng.range(1.5, 3.5) };
+      // keep clear of the basin so its walls stay clean
+      if (crater.center.angleTo(center) * radius < crater.size * radius + RIM + 8) continue;
+      this.craters.push(crater);
     }
     // about one rock per 1000 m² of surface
     this.rocks = this.scatterRocks(rng, Math.round((4 * Math.PI * radius * radius) / 1000));
+    this.obstacles = [...this.rocks, this.basin.lab];
+  }
+
+  /** whether `dir` is in the basin, walls and landslide included */
+  inBasin(dir: Vector3): boolean {
+    return this.basinDistance(dir) < RIM + 1;
+  }
+
+  /** whether `dir` is on the basin's flat floor, clear of the walls and the landslide */
+  onFloor(dir: Vector3, margin = 0): boolean {
+    const d = this.basinDistance(dir);
+    return d < FLOOR - margin && (d < SLIDE_TOE - margin || this.slideWeight(dir) === 0);
+  }
+
+  /**
+   * Whether the ground at `dir` is loose: the basin's walls and the rubble of
+   * the landslide. Loose ground is only climbable once roots bind it.
+   */
+  loose(dir: Vector3): boolean {
+    return this.inBasin(dir) && this.basinDistance(dir) > Math.min(FLOOR, SLIDE_TOE) - 2;
+  }
+
+  /** 0 off the landslide, rising to 1 on its rubble; used for colouring */
+  rubble(dir: Vector3): number {
+    const d = this.basinDistance(dir);
+    return this.slideWeight(dir) * smoothstep(SLIDE_TOE - 3, SLIDE_TOE + 2, d) * smoothstep(SLIDE_TOP + 2, SLIDE_TOP - 2, d);
+  }
+
+  /** the ground's steepness at `dir`, as rise over run */
+  grade(dir: Vector3): number {
+    const c = this.surfaceNormal(dir, _n).dot(dir);
+    return Math.sqrt(Math.max(0, 1 - c * c)) / c;
   }
 
   /** distance from the planet's centre to the ground along unit vector `dir` */
@@ -127,20 +214,60 @@ export class Planet {
   /** 0 for open ground, rising to 1 on rocky outcrops; used for colouring */
   rockiness(dir: Vector3): number {
     const n = fbm3(dir.x * 2.2 + 11, dir.y * 2.2, dir.z * 2.2, this.seed + 3, 4);
-    return smoothstep(0.18, 0.4, n);
+    // no outcrops in or right beside the basin
+    return smoothstep(0.18, 0.4, n) * smoothstep(RIM, RIM + 10, this.basinDistance(dir));
   }
 
   private elevation(dir: Vector3): number {
     const s = this.seed;
     let h = fbm3(dir.x * 1.7, dir.y * 1.7, dir.z * 1.7, s, 4) * 2.4;
     h += fbm3(dir.x * 6, dir.y * 6, dir.z * 6, s + 1, 3) * 0.3;
+    // calmer in the basin, so the landslide's steepness doesn't depend on the seed
+    h *= 1 - BASIN_CALM * (1 - smoothstep(RIM, RIM + 10, this.basinDistance(dir)));
     h += this.rockiness(dir) * 3;
     for (const c of this.craters) {
       const a = Math.acos(Math.min(1, dir.dot(c.center))) / c.size;
       if (a < 1) h -= c.depth * (1 - a * a);
       h += c.depth * 0.45 * Math.exp(-((a - 1) * (a - 1)) / 0.04);
     }
-    return h;
+    return h + this.basinElevation(dir);
+  }
+
+  /**
+   * The basin's floor and walls. Round most of it the walls rise steeply,
+   * but on the landslide the rise is spread over a long slope, gentle at the
+   * foot and the top and steepest in the middle.
+   */
+  private basinElevation(dir: Vector3): number {
+    const d = this.basinDistance(dir);
+    if (d > RIM + 12) return 0;
+    const slide = this.slideWeight(dir);
+    const wall = smoothstep(FLOOR, RIM, d);
+    const ramp = smoothstep(SLIDE_TOE, SLIDE_TOP, d);
+    const rise = wall + (ramp - wall) * slide;
+    const lip = LIP * Math.exp(-(((d - RIM - 2) / 3) ** 2)) * (1 - slide);
+    // lumpy rubble, low enough not to change how steep the slope is
+    const lumps = fbm3(dir.x * 30, dir.y * 30, dir.z * 30, this.seed + 7, 2) * 0.06 * this.rubble(dir);
+    return -BASIN_DEPTH * (1 - rise) + lip + lumps;
+  }
+
+  /** metres across the surface from the basin's centre */
+  private basinDistance(dir: Vector3): number {
+    return Math.acos(Math.min(1, Math.max(-1, dir.dot(this.basin.center)))) * this.radius;
+  }
+
+  /** 1 in the landslide's direction from the basin's centre, fading to 0 either side */
+  private slideWeight(dir: Vector3): number {
+    const x = dir.dot(this.basin.slide);
+    const y = dir.dot(this.side);
+    const angle = Math.abs(Math.atan2(y, x));
+    return 1 - smoothstep(SLIDE_HALF_WIDTH, SLIDE_HALF_WIDTH + SLIDE_EDGE, angle);
+  }
+
+  /** the point `metres` from `from` along unit tangent `toward` */
+  private along(from: Vector3, toward: Vector3, metres: number): Vector3 {
+    const a = metres / this.radius;
+    return from.clone().multiplyScalar(Math.cos(a)).addScaledVector(toward, Math.sin(a)).normalize();
   }
 
   private scatterRocks(rng: Rng, count: number): Rock[] {
@@ -151,6 +278,10 @@ export class Planet {
       const dir = randomDir(rng);
       // cluster on and around the outcrops, sparse elsewhere
       if (!rng.chance(0.15 + this.rockiness(dir) * 0.85)) continue;
+      // keep the walls, the landslide, the lab and the landing site clear
+      if (this.inBasin(dir) && !this.onFloor(dir, 3)) continue;
+      if (dir.distanceTo(this.basin.lab.dir) * this.radius < LAB_RADIUS + 6) continue;
+      if (dir.distanceTo(this.basin.spawn) * this.radius < 6) continue;
       const radius = rng.range(0.4, 1.6) * (rng.chance(0.15) ? 1.8 : 1);
       if (rocks.some((r) => r.dir.distanceTo(dir) * this.radius < r.radius + radius + 1)) continue;
       rocks.push({ dir, radius, seed: rng.u32() });
@@ -186,3 +317,4 @@ const _p1 = new Vector3();
 const _p2 = new Vector3();
 const _d = new Vector3();
 const _r = new Vector3();
+const _n = new Vector3();

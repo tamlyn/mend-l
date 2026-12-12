@@ -7,6 +7,22 @@ export const TARGET_SPECIES = 8;
 export const TARGET_MOTHS = 30;
 export const TARGET_HOPPERS = 8;
 
+/** how far round a point counts as its surroundings for local wildness, in metres */
+export const LOCAL_REACH = 12;
+/** mean life over the surroundings at which a place looks and sounds fully wild */
+const LUSH = 0.55;
+
+/**
+ * How wild somewhere looks and sounds, from 0 to 1, given the mean life
+ * within LOCAL_REACH of it. This is what the colour grade, the glow and the
+ * music follow, so a lush garden feels alive even while the rest of the
+ * planet is barren.
+ */
+export function localWildness(meanLife: number): number {
+  const t = Math.min(1, Math.max(0, meanLife / LUSH));
+  return t * t * (3 - 2 * t);
+}
+
 export interface Wildness {
   /** 0 to 1; 1 means rewilded */
   score: number;

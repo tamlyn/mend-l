@@ -1,8 +1,3 @@
-import { TARGET_COVERAGE, type Wildness } from '../sim/wildness';
-
-/** wildness score, from 0 to 1, above which the panel suggests what to work on */
-const TIP_FROM = 0.5;
-
 export interface HotbarEntry {
   id: number;
   name: string;
@@ -18,6 +13,13 @@ export interface Marker {
   angle: number | null;
   label: string;
   color: string;
+}
+
+export interface CardButton {
+  text: string;
+  primary?: boolean;
+  /** runs after the card closes */
+  action?: () => void;
 }
 
 export interface ScanInfo {
@@ -46,9 +48,8 @@ export class Hud {
   private readonly toasts = el('div', 'toasts');
   private readonly markers = el('div', 'markers');
   private readonly pollen = el('div', 'pollen');
-  private readonly wildness = el('div', 'wildness');
-  private readonly celebration = el('div', 'celebration');
-  private wildnessKey = '';
+  private readonly goal = el('div', 'goal');
+  private readonly card = el('div', 'card');
   private hotbarKey = '';
   private scanKey = '';
 
@@ -58,10 +59,10 @@ export class Hud {
     const bottom = el('div', 'bottom');
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
-    this.play.append(this.markers, bottom, this.scan, this.toasts, this.wildness, this.celebration, this.tutorial);
+    this.play.append(this.markers, bottom, this.scan, this.toasts, this.goal, this.card, this.tutorial);
     root.append(this.play, this.caption);
-    this.celebration.hidden = true;
-    this.wildness.hidden = true;
+    this.card.hidden = true;
+    this.goal.hidden = true;
     this.scan.hidden = true;
     this.tutorial.hidden = true;
     this.caption.hidden = true;
@@ -159,44 +160,30 @@ export class Hud {
     this.pollen.replaceChildren(swatch, text);
   }
 
-  /** the planet-view readout; null hides it */
-  setWildness(w: Wildness | null): void {
-    this.wildness.hidden = !w;
-    if (!w) return;
-    const key = JSON.stringify(w, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) : v));
-    if (key === this.wildnessKey) return;
-    this.wildnessKey = key;
-    this.wildness.replaceChildren(
-      el('div', 'label', 'Wildness'),
-      el('div', 'score', `${Math.round(w.score * 100)}%`),
-      traitRow('Cover', w.coverage, `${Math.round(w.coverage * TARGET_COVERAGE * 100)}% of ${TARGET_COVERAGE * 100}%`),
-      traitRow('Diversity', w.diversity, `${w.species} species`),
-      traitRow('Fauna', w.fauna, w.animals === 1 ? '1 animal' : `${w.animals} animals`),
-    );
-    const tip = wildnessTip(w);
-    if (tip) this.wildness.append(el('div', 'tip', tip));
+  /** what the player is working towards, shown in the planet view; null hides it */
+  setGoal(text: string | null): void {
+    this.goal.hidden = text === null;
+    if (text === null || this.goal.lastElementChild?.textContent === text) return;
+    this.goal.replaceChildren(el('div', 'label', 'Goal'), el('p', '', text));
   }
 
-  get celebrating(): boolean {
-    return !this.celebration.hidden;
+  get showingCard(): boolean {
+    return !this.card.hidden;
   }
 
-  /** the end of the game: the planet is rewilded */
-  celebrate(stats: { minutes: number; species: number; animals: number }, onRestart: () => void): void {
-    const keep = el('button', 'primary', 'Keep gardening');
-    const restart = el('button', '', 'Start again');
-    keep.addEventListener('click', () => (this.celebration.hidden = true));
-    restart.addEventListener('click', onRestart);
-    const buttons = el('div', 'buttons');
-    buttons.append(keep, restart);
-    this.celebration.replaceChildren(
-      el('div', 'label', 'Rewilded'),
-      el('div', 'title', 'The planet is alive'),
-      el('p', 'stats', `${duration(stats.minutes)} · ${stats.species} species · ${stats.animals} animals`),
-      el('p', '', 'It can look after itself now.'),
-      buttons,
-    );
-    this.celebration.hidden = false;
+  /** a card in the middle of the screen for big moments; any button closes it */
+  showCard(label: string, title: string, lines: string[], buttons: CardButton[]): void {
+    const row = el('div', 'buttons');
+    for (const b of buttons) {
+      const button = el('button', b.primary ? 'primary' : '', b.text);
+      button.addEventListener('click', () => {
+        this.card.hidden = true;
+        b.action?.();
+      });
+      row.append(button);
+    }
+    this.card.replaceChildren(el('div', 'label', label), el('div', 'title', title), ...lines.map((l) => el('p', '', l)), row);
+    this.card.hidden = false;
   }
 
   setHint(text: string | null): void {
@@ -209,22 +196,6 @@ export class Hud {
     setTimeout(() => t.classList.add('gone'), 2200);
     setTimeout(() => t.remove(), 3000);
   }
-}
-
-function duration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return h > 0 ? `${h} h ${m} min` : `${m} min`;
-}
-
-/** a labelled bar from 0 to 1 */
-/** advice on the bar that lags most, once the early game is over and it's no longer obvious */
-function wildnessTip(w: Wildness): string | null {
-  if (w.score < TIP_FROM || w.score >= 1) return null;
-  const lowest = Math.min(w.coverage, w.diversity, w.fauna);
-  if (lowest === w.diversity) return 'Plant more of your rarest species. Diversity rewards an even mix, not lots of one kind.';
-  if (lowest === w.coverage) return 'Plant on bare ground, away from your garden, to bring more of the planet to life.';
-  return 'Animals come to dense patches of mixed plants in flower.';
 }
 
 function traitRow(label: string, value: number, text: string): HTMLElement {

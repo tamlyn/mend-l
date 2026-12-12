@@ -1,24 +1,27 @@
 import { Color, ConeGeometry, Group, IcosahedronGeometry, Mesh, Quaternion, Vector3 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { pow, uv } from 'three/tsl';
-import { glow } from '../render/cometView';
+import { glow } from '../render/podView';
+import type { WreckView } from '../render/wreckView';
 import type { Hud } from '../ui/hud';
 import type { CameraRig } from './cameraRig';
 import type { Robot } from './robot';
 
-/** when the robot appears in the sky, in seconds from the start */
-const FALL_START = 2;
-/** seconds from appearing to hitting the ground */
+/** when the ship breaks up, in seconds from the start */
+const BREAKUP = 3.4;
+const BLAST_TIME = 1.2;
+/** when the robot starts to fall from the wreck */
+const FALL_START = BREAKUP + 0.7;
+/** seconds from leaving the wreck to hitting the ground */
 const FALL = 4.5;
 const IMPACT = FALL_START + FALL;
 /** how long before impact the camera dives in from the planet view, in seconds */
 const DIVE_LEAD = 1.6;
-const END = IMPACT + 8.5;
+const END = IMPACT + 11.5;
+/** how long the wreck has been breaking up when the game proper starts, in seconds */
+export const INTRO_AFTER_BREAKUP = END - BREAKUP;
 /** seconds before a key press can skip the intro */
 const SKIP_AFTER = 0.5;
-/** where the fall starts, relative to the landing site, in metres */
-const FALL_HEIGHT = 70;
-const FALL_ACROSS = 120;
 /** how fast the robot tumbles on the way down, in radians per second */
 const TUMBLE = 5;
 const FLASH_TIME = 0.7;
@@ -28,18 +31,20 @@ const DUST_PUFFS = 10;
 const DUST_SPREAD = 4;
 
 const CAPTIONS: [from: number, to: number, text: string][] = [
-  [0.4, 3.8, 'A barren planet, far from anywhere.'],
-  [4, 6.4, 'Something is coming down.'],
-  [IMPACT + 1.6, IMPACT + 4.6, 'One gardening robot, slightly dented, and a pouch of seeds.'],
-  [IMPACT + 4.8, END, 'Your mission: bring this world back to life.'],
+  [0.4, BREAKUP, 'A seed ship, a long way from home.'],
+  [BREAKUP + 0.3, IMPACT - 1, 'Something has gone badly wrong.'],
+  [IMPACT + 1.6, IMPACT + 4.8, 'One gardening robot, slightly dented, and a pouch of seeds.'],
+  [IMPACT + 5, IMPACT + 8.2, 'It has come down in a deep crater on a barren planet.'],
+  [IMPACT + 8.4, END, 'Find a way out, and bring this world back to life.'],
 ];
 
 const HEAT = new Color('#ffb070');
 const DUST = new Color('#b8a088');
 
 /**
- * The opening: the robot streaks down out of the sky like a comet, crashes,
- * bounces and rights itself, while captions set up the mission. Any key or
+ * The opening: the seed ship drifts over the planet and breaks apart, and
+ * the robot falls out of the wreck, streaks down like a meteor, crashes,
+ * bounces and rights itself, while captions set up the story. Any key or
  * click skips it.
  */
 export class Intro {
@@ -47,8 +52,9 @@ export class Intro {
   private t = 0;
   private readonly start = new Vector3();
   private readonly target = new Vector3();
-  private readonly fall = new Vector3();
+  private readonly startDir = new Vector3();
   private readonly streak = new Group();
+  private readonly blast: Mesh;
   private readonly flash: Mesh;
   private readonly dust: Mesh[] = [];
   private readonly dustMat: MeshBasicNodeMaterial;
@@ -59,12 +65,12 @@ export class Intro {
     private readonly robot: Robot,
     private readonly rig: CameraRig,
     private readonly hud: Hud,
+    private readonly wreck: WreckView,
     private readonly onImpact: () => void,
   ) {
     this.target.copy(robot.position);
-    const across = new Vector3().crossVectors(robot.dir, robot.heading);
-    this.start.copy(this.target).addScaledVector(robot.dir, FALL_HEIGHT).addScaledVector(across, FALL_ACROSS);
-    this.fall.subVectors(this.target, this.start).normalize();
+    wreck.shipPosition(FALL_START - BREAKUP, this.start);
+    this.startDir.copy(this.start).normalize();
 
     // the streak points its tail back up the flight path, along its -Y
     const tailMat = glow(HEAT, 1.5, 1);
@@ -72,8 +78,11 @@ export class Intro {
     const tail = new Mesh(new ConeGeometry(0.9, 26, 8, 1, true), tailMat);
     tail.position.y = -13;
     this.streak.add(tail, new Mesh(new IcosahedronGeometry(1.1, 1), glow(HEAT, 2.5, 0.5)));
-    this.streak.quaternion.setFromUnitVectors(_y, this.fall);
     this.streak.visible = false;
+
+    this.blast = new Mesh(new IcosahedronGeometry(1, 2), glow(HEAT, 3, 1));
+    wreck.shipPosition(0, this.blast.position);
+    this.blast.visible = false;
 
     this.flash = new Mesh(new IcosahedronGeometry(1, 2), glow(HEAT, 3, 1));
     this.flash.position.copy(this.target);
@@ -86,7 +95,7 @@ export class Intro {
       m.visible = false;
       this.dust.push(m);
     }
-    this.object.add(this.streak, this.flash, ...this.dust);
+    this.object.add(this.streak, this.blast, this.flash, ...this.dust);
 
     robot.object.visible = false;
     rig.setLevel('planet');
@@ -105,6 +114,14 @@ export class Intro {
     const t = this.t;
     const caption = CAPTIONS.find(([from, to]) => t >= from && t < to);
     this.hud.setCaption(caption?.[2] ?? null);
+    this.wreck.sync(t - BREAKUP);
+
+    const since = t - BREAKUP;
+    this.blast.visible = since > 0 && since < BLAST_TIME;
+    if (this.blast.visible) {
+      this.blast.scale.setScalar(1 + since * 5);
+      (this.blast.material as MeshBasicNodeMaterial).opacity = 0.9 * (1 - since / BLAST_TIME);
+    }
 
     if (!this.dived && t >= IMPACT - DIVE_LEAD) {
       this.dived = true;
@@ -119,20 +136,31 @@ export class Intro {
     return false;
   }
 
+  /** how long the wreck has been breaking up, for drawing it */
+  get wreckTime(): number {
+    return this.t - BREAKUP;
+  }
+
   private falling(dt: number, t: number): void {
     const robot = this.robot;
     const flying = t >= FALL_START;
     robot.update(dt, 0, 0, flying);
     robot.object.visible = this.streak.visible = flying;
     if (!flying) return;
-    // accelerates as it falls, like a comet
-    const f = Math.pow((t - FALL_START) / FALL, 1.25);
-    robot.object.position.lerpVectors(this.start, this.target, f);
-    this.streak.position.copy(robot.object.position);
+    // accelerates as it falls, curving down out of orbit
+    const pos = this.fallAt((t - FALL_START) / FALL, robot.object.position);
+    const ahead = this.fallAt((t + 0.05 - FALL_START) / FALL, _a).sub(pos).normalize();
+    this.streak.position.copy(pos);
+    this.streak.quaternion.setFromUnitVectors(_y, ahead);
     // nose first, boosters trailing, rolling as it comes
-    robot.object.quaternion
-      .setFromUnitVectors(_z, this.fall)
-      .multiply(_q.setFromAxisAngle(_z, t * TUMBLE));
+    robot.object.quaternion.setFromUnitVectors(_z, ahead).multiply(_q.setFromAxisAngle(_z, t * TUMBLE));
+  }
+
+  /** where the robot is `progress` (0 to 1) of the way down */
+  private fallAt(progress: number, out: Vector3): Vector3 {
+    const f = Math.pow(Math.min(1, progress), 1.25);
+    const radius = this.start.length() + (this.target.length() - this.start.length()) * f;
+    return out.lerpVectors(this.startDir, _d.copy(this.target).normalize(), f).normalize().multiplyScalar(radius);
   }
 
   private landed(dt: number, since: number): void {
@@ -185,4 +213,5 @@ const _z = new Vector3(0, 0, 1);
 /** the robot's local side-to-side axis, so it rocks forwards and back */
 const _wobble = new Vector3(1, 0, 0.4).normalize();
 const _a = new Vector3();
+const _d = new Vector3();
 const _q = new Quaternion();

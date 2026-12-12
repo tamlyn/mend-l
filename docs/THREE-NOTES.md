@@ -140,3 +140,15 @@
   `Object.assign`. `light.color` and `light.intensity` are then ignored. `HemisphereLightNode`'s
   ground colour is always a uniform, so for a per-fragment hemisphere use an `AmbientLight` whose
   `colorNode` does the sky/ground mix itself (`sky.ts`).
+
+## Per-pixel lookups by world position in a post pass (`render/post.ts`)
+- `pass(scene, camera).getTextureNode('depth')` gives the scene's depth, sampled at the screen UV. It's
+  cleared to 1 and nothing transparent writes it, so `depth < 1` means there's opaque ground behind the pixel.
+- `getViewPosition(screenUV, depth, projectionMatrixInverse)` (from `three/tsl`) rebuilds the view-space
+  position and handles WebGPU's clip conventions. Rather than relying on what the camera accessor nodes
+  mean inside a `RenderPipeline`'s full-screen pass, pass your own `uniform(new Matrix4())`s for the
+  camera's `projectionMatrixInverse` and `matrixWorld`, copied before each `pipeline.render()`.
+- A `DataTexture` (`flipY` false) indexed as `data[y * width + x]` lines up with TSL's
+  `equirectUV(dir)` (u = atan2(z, x) / 2π + 0.5, v = asin(y) / π + 0.5) with no flip: row 0 is the south
+  pole. `RedFormat` + `UnsignedByteType` is filterable; float textures aren't guaranteed to be.
+

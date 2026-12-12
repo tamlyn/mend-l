@@ -4,6 +4,7 @@ import {
   CapsuleGeometry,
   Color,
   ConeGeometry,
+  IcosahedronGeometry,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -23,6 +24,12 @@ const BOOST = 2.5;
 /** radians per second */
 export const TURN_RATE = 2.4;
 const REVERSE_FACTOR = 0.5;
+/** how fast the robot slides down ground too steep for its treads, in metres per second */
+const SLIP_SPEED = 3;
+/** how much steeper than it can climb the ground has to be for it to slide at full speed, as rise over run */
+const SLIP_EXCESS = 0.25;
+/** the share of full speed it slides at on ground only just too steep, so it visibly slips back */
+const SLIP_START = 0.3;
 const BODY_CLEARANCE = 0.55;
 const GLASS = new Color('#6ee8e0');
 const GLASS_GLOW = new Color('#3cc8c0');
@@ -53,12 +60,20 @@ export class Robot {
   turnRate = 0;
   /** 0 to 1, how hard the boosters are firing */
   thrust = 0;
+  /** 0 to 1, how hard it's sliding down ground too steep to climb */
+  slipping = 0;
   private readonly flames: Mesh[] = [];
+  /** dust kicked up behind the treads while slipping */
+  private readonly dust: Mesh[] = [];
   private glass!: MeshStandardNodeMaterial;
   private t = 0;
 
+  /**
+   * @param grip the steepest grade the treads can climb at a point, as rise over run
+   */
   constructor(
     private readonly planet: Planet,
+    private readonly grip: (dir: Vector3) => number,
     start: Vector3,
     heading?: Vector3,
   ) {
@@ -83,23 +98,44 @@ export class Robot {
 
     const speed = SPEED * throttle * (throttle < 0 ? REVERSE_FACTOR : boost ? BOOST : 1);
     this.thrust += ((boost ? 1 : 0) - this.thrust) * Math.min(1, dt * 10);
-    if (speed !== 0) {
-      this.dir.addScaledVector(this.heading, (speed * dt) / this.planet.surfaceRadius(this.dir)).normalize();
+    const velocity = _vel.copy(this.heading).multiplyScalar(speed);
+    const slip = this.traction(velocity);
+    if (velocity.lengthSq() > 0) {
+      this.dir.addScaledVector(velocity, dt / this.planet.surfaceRadius(this.dir)).normalize();
       this.collide();
     }
     this.heading.addScaledVector(this.dir, -this.heading.dot(this.dir)).normalize();
     this.moving += (Math.min(1, Math.abs(speed) / SPEED) - this.moving) * Math.min(1, dt * 8);
+    this.slipping += (slip - this.slipping) * Math.min(1, dt * 6);
     this.place(dt);
+  }
+
+  /**
+   * Where the ground is too steep for the treads to hold, they can't drive
+   * uphill and the robot slides back down. Adjusts `velocity` in place.
+   * @returns how hard it's slipping or spinning its treads, from 0 to 1
+   */
+  private traction(velocity: Vector3): number {
+    const excess = this.planet.grade(this.dir) - this.grip(this.dir);
+    if (excess <= 0) return 0;
+    const normal = this.planet.surfaceNormal(this.dir, _n);
+    const downhill = _down.copy(normal).addScaledVector(this.dir, -normal.dot(this.dir)).normalize();
+    const along = velocity.dot(downhill);
+    if (along < 0) velocity.addScaledVector(downhill, -along);
+    const slide = Math.min(1, SLIP_START + excess / SLIP_EXCESS);
+    velocity.addScaledVector(downhill, SLIP_SPEED * slide);
+    // driving uphill against it spins the treads, even where it barely slides
+    return Math.max(slide, Math.min(1, -along / SPEED));
   }
 
   private collide(): void {
     const r = this.planet.radius;
-    for (const rock of this.planet.rocks) {
-      const minDist = (rock.radius + 0.5) / r;
-      const d = this.dir.distanceTo(rock.dir);
+    for (const o of this.planet.obstacles) {
+      const minDist = (o.radius + 0.5) / r;
+      const d = this.dir.distanceTo(o.dir);
       if (d < minDist && d > 1e-6) {
-        const away = _v.subVectors(this.dir, rock.dir).normalize();
-        this.dir.copy(rock.dir).addScaledVector(away, minDist).normalize();
+        const away = _v.subVectors(this.dir, o.dir).normalize();
+        this.dir.copy(o.dir).addScaledVector(away, minDist).normalize();
       }
     }
   }
@@ -139,6 +175,13 @@ export class Robot {
       const flicker = 0.85 + Math.sin(this.t * 47 + i * 2.1) * 0.15;
       flame.visible = this.thrust > 0.02;
       flame.scale.set(this.thrust, this.thrust * flicker, this.thrust);
+    }
+    for (const [i, puff] of this.dust.entries()) {
+      // each puff swells and drifts back over and over, out of step with the others
+      const k = (this.t * 2.5 + i / this.dust.length) % 1;
+      puff.visible = this.slipping > 0.05;
+      puff.position.set(puff.position.x, 0.15 + k * 0.4, -0.5 - k * 0.6);
+      puff.scale.setScalar(this.slipping * (0.3 + k * 0.7));
     }
   }
 
@@ -212,13 +255,23 @@ export class Robot {
       this.flames.push(cone);
     }
 
+    const dust = new MeshBasicNodeMaterial({ color: new Color('#b8a088'), transparent: true, opacity: 0.6, depthWrite: false });
+    const puff = new IcosahedronGeometry(0.25, 0);
+    for (let i = 0; i < 6; i++) {
+      const m = new Mesh(puff, dust);
+      m.position.x = (i % 2 ? 1 : -1) * 0.42;
+      m.visible = false;
+      this.object.add(m);
+      this.dust.push(m);
+    }
+
     this.antenna.position.set(0.2, 0.22, -0.08);
     this.head.add(this.antenna);
     this.antenna.add(part(new CylinderGeometry(0.012, 0.018, 0.42, 4), trim, 0, 0.21, 0));
     this.antenna.add(part(new SphereGeometry(0.045, 8, 6), tip, 0, 0.44, 0));
 
     this.object.traverse((o) => {
-      if (o instanceof Mesh && !this.flames.includes(o)) {
+      if (o instanceof Mesh && !this.flames.includes(o) && !this.dust.includes(o)) {
         o.castShadow = true;
         o.receiveShadow = true;
       }
@@ -270,3 +323,5 @@ const _c = new Vector3();
 const _n = new Vector3();
 const _f = new Vector3();
 const _m = new Matrix4();
+const _vel = new Vector3();
+const _down = new Vector3();

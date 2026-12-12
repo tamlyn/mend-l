@@ -1,14 +1,18 @@
 /**
  * Plays a whole game headless with a scripted gardener and reports how the
- * planet comes along, for tuning how long rewilding takes.
+ * planet comes along, for tuning how long climbing out of the basin and
+ * rewilding take.
  *
  *   npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--idle] [--every 6]
  *
  * The bot does one thing every few seconds, roughly an attentive player's
- * pace once walking is counted: fetch landed comets, plant seeds where the
- * garden is thinnest (rarest species first), harvest seed heads, and cross
- * compatible flowers of different species. It never uses the grow beam.
- * --idle plants the starter seeds and then leaves the planet alone.
+ * pace once walking is counted. It never uses the grow beam. In the basin it
+ * fetches landed pods, harvests seed heads and plants its way up the
+ * landslide, only ever going as far up as the treads can climb. Once out, it
+ * fetches pods, plants seeds where the garden is thinnest (rarest species
+ * first), harvests seed heads, and crosses compatible flowers of different
+ * species. --idle plants the starter seeds on the basin floor and then leaves
+ * the planet alone.
  */
 import { Vector3 } from 'three';
 import { Rng } from '../src/core/Seed';
@@ -16,6 +20,7 @@ import { Ecosystem } from '../src/sim/ecosystem';
 import { compatible } from '../src/sim/genome';
 import type { Plant } from '../src/sim/garden';
 import { tangentOf } from '../src/sim/planet';
+import { grip } from '../src/sim/traction';
 import { TARGET_SPECIES } from '../src/sim/wildness';
 
 const args = process.argv.slice(2);
@@ -34,9 +39,11 @@ const REPORT = 5 * 60;
 
 const eco = new Ecosystem(seed);
 eco.stockStarter();
-const { planet, garden, library, comets } = eco;
+const { planet, garden, library, pods } = eco;
 const rng = new Rng(seed + 99);
-const bot = planet.flatSpot(new Vector3(0.15, 0.2, 1), new Rng(seed));
+const bot = planet.basin.spawn.clone();
+/** how far from the robot it can plant, in metres */
+const REACH = 7;
 /** seconds until the bot finishes walking to its last job */
 let busy = 0;
 let actions = 0;
@@ -50,6 +57,67 @@ const walkTo = (dir: Vector3): void => {
 function offset(dir: Vector3, distance: number): Vector3 {
   const t = tangentOf(dir, new Vector3()).applyAxisAngle(dir, rng.range(0, Math.PI * 2));
   return dir.clone().addScaledVector(t, distance / planet.radius).normalize();
+}
+
+const { center, slide } = planet.basin;
+const across = new Vector3().crossVectors(center, slide);
+/** how far up the landslide's centre line the lab is, less its footprint */
+const labDistance = planet.basin.lab.dir.angleTo(center) * planet.radius - planet.basin.lab.radius - 1;
+
+/** a point `metres` from the basin's centre up the landslide, `lateral` metres to one side */
+function onSlide(metres: number, lateral = 0): Vector3 {
+  const a = metres / planet.radius;
+  return center.clone().multiplyScalar(Math.cos(a)).addScaledVector(slide, Math.sin(a)).addScaledVector(across, lateral / planet.radius).normalize();
+}
+
+/**
+ * How far up the landslide the robot can drive, or Infinity if right to the
+ * lab. A player can't steer a perfect line, so the bound ground has to be
+ * about two metres wide.
+ */
+function frontier(): number {
+  for (let m = 0; m < labDistance; m += 0.5) {
+    for (const lateral of [-1, 0, 1]) {
+      const dir = onSlide(m, lateral);
+      if (planet.grade(dir) > grip(planet, eco.life, dir)) return m;
+    }
+  }
+  return Infinity;
+}
+
+/** plants on the least bound ground near the top of where the robot can climb */
+function plantOnSlide(edge: number): boolean {
+  const stocked = library.stocked;
+  if (stocked.length === 0) return false;
+  const species = stocked[0]!;
+  const genome = library.peek(species.id)!;
+  let best: Vector3 | null = null;
+  let bestLife = Infinity;
+  for (let i = 0; i < 12; i++) {
+    const dir = onSlide(edge + rng.range(-2, REACH - 2), rng.range(-1.5, 1.5));
+    if (garden.blocked(dir, genome)) continue;
+    const life = eco.life.at(dir);
+    if (life < bestLife) {
+      best = dir;
+      bestLife = life;
+    }
+  }
+  if (!best) return false;
+  walkTo(onSlide(Math.max(0, edge - 1)));
+  garden.plant(library.take(species.id)!, best);
+  return true;
+}
+
+/** a job in the basin; returns false once the robot has driven out to the lab */
+function actInBasin(): void {
+  const edge = frontier();
+  if (edge === Infinity) {
+    walkTo(planet.basin.lab.dir);
+    return;
+  }
+  if (plantOnSlide(edge)) return;
+  if (harvestOne()) return;
+  plantOne();
 }
 
 function plantOne(): boolean {
@@ -116,12 +184,13 @@ function crossOne(): boolean {
 }
 
 function act(): void {
-  const landed = comets.comets.find((c) => comets.landed(c));
+  const landed = pods.pods.find((c) => pods.landed(c));
   if (landed) {
     walkTo(landed.dir);
-    for (const c of comets.collect(landed.target, 3)) eco.unpack(c.payload);
+    for (const c of pods.collect(landed.target, 3)) eco.unpack(c.payload);
     return;
   }
+  if (eco.chapter === 1) return actInBasin();
   actions++;
   // a mix of jobs, leaning towards whichever bar in the readout lags, as a
   // player would; falls through when a job has nothing to do
@@ -132,6 +201,7 @@ function act(): void {
 }
 
 if (idle) for (let i = 0; i < 5; i++) plantOne();
+let climbed: number | null = null;
 
 const started = performance.now();
 let won: number | null = null;
@@ -145,6 +215,10 @@ for (let t = 0; t <= minutes * 60; t += DT) {
   }
   const w = eco.wildness;
   if (won === null && w.score >= 1) won = t;
+  if (climbed === null && eco.chapter > 1) {
+    climbed = t;
+    console.log(`climbed out of the basin after ${(t / 60).toFixed(1)} min`);
+  }
   if (t % REPORT === 0 || (won === t)) {
     const present = new Set(garden.plants.map((p) => p.species)).size;
     const eff = 1 + w.diversity * (TARGET_SPECIES - 1);
@@ -165,6 +239,7 @@ for (let t = 0; t <= minutes * 60; t += DT) {
   }
   if (won !== null) break;
 }
+if (climbed === null) console.log(`still in the basin after ${minutes} min`);
 console.log(won === null ? `not rewilded after ${minutes} min` : `rewilded after ${(won / 60).toFixed(0)} min`);
 console.log(`moths pollinated ${eco.fauna.pollinated}, hoppers sowed ${eco.fauna.sown}`);
 console.log(`(${((performance.now() - started) / 1000).toFixed(1)} s)`);

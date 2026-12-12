@@ -4,6 +4,7 @@ import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
 import { Ecosystem } from './ecosystem';
 import { tangentOf } from './planet';
+import { grip } from './traction';
 
 /** a mixed patch left to grow until animals have arrived */
 function grown(): Ecosystem {
@@ -39,7 +40,8 @@ describe('Ecosystem', () => {
     expect(loaded.library.count(0)).toBe(eco.library.count(0));
     expect(loaded.fauna.moths.length).toBe(eco.fauna.moths.length);
     expect(loaded.fauna.hoppers.length).toBe(eco.fauna.hoppers.length);
-    expect(loaded.comets.comets.length).toBe(eco.comets.comets.length);
+    expect(loaded.pods.pods.length).toBe(eco.pods.pods.length);
+    expect(loaded.chapter).toBe(eco.chapter);
     expect(loaded.life.coverage).toBe(eco.life.coverage);
     expect(loaded.wildness.score).toBeCloseTo(eco.wildness.score, 3);
     const p = eco.garden.plants[17]!;
@@ -56,5 +58,34 @@ describe('Ecosystem', () => {
     const before = loaded.garden.plants.length;
     for (let t = 0; t < 300; t += 0.5) loaded.update(0.5, loaded.garden.plants[0]!.dir);
     expect(loaded.garden.plants.length).toBeGreaterThan(before);
+  });
+
+  it('moves on to the second chapter when the robot reaches the lab', () => {
+    const eco = new Ecosystem(1);
+    expect(eco.update(0.5, eco.planet.basin.spawn)).not.toContain('lab');
+    expect(eco.chapter).toBe(1);
+    expect(eco.update(0.5, eco.planet.basin.lab.dir)).toContain('lab');
+    expect(eco.chapter).toBe(2);
+    expect(eco.update(0.5, eco.planet.basin.lab.dir)).not.toContain('lab');
+  });
+
+  it('only lets the robot climb the landslide once plants have bound it', () => {
+    const eco = new Ecosystem(1);
+    const { planet, life } = eco;
+    const { center, slide } = planet.basin;
+    // the steepest point up the middle of the landslide
+    let steepest = center;
+    for (let m = 0; m < 32; m += 0.5) {
+      const dir = center.clone().multiplyScalar(Math.cos(m / 50)).addScaledVector(slide, Math.sin(m / 50)).normalize();
+      if (planet.grade(dir) > planet.grade(steepest)) steepest = dir;
+    }
+    expect(grip(planet, life, planet.basin.spawn.clone().negate())).toBe(Infinity);
+    expect(grip(planet, life, steepest)).toBeLessThan(planet.grade(steepest));
+    const species = eco.taxonomy.species[0]!;
+    const p = eco.garden.plant({ species: species.id, genome: species.genome }, steepest);
+    expect(p).not.toBeNull();
+    p!.growth = 1;
+    for (let t = 0; t < 60; t += 1) eco.update(1, center);
+    expect(grip(planet, life, steepest)).toBeGreaterThan(planet.grade(steepest));
   });
 });

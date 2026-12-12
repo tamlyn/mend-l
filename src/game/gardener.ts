@@ -4,7 +4,7 @@ import { CursorRing, GrowBeam, grownFraction, plantCenter } from '../render/gard
 import { plantColors } from '../render/plants';
 import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
 import { heightFromTrait, type Genome } from '../sim/genome';
-import type { Payload } from '../sim/comets';
+import type { Payload } from '../sim/pods';
 import type { Ecosystem } from '../sim/ecosystem';
 import type { SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
@@ -97,7 +97,7 @@ export class Gardener {
     return true;
   }
 
-  /** unpack a comet's cargo */
+  /** unpack a pod's cargo */
   receive(payload: Payload): void {
     this.tally.collected++;
     if (payload.kind === 'energy') {
@@ -138,7 +138,8 @@ export class Gardener {
   private aimAtPlant(p: Plant, input: Input, dt: number): string | null {
     const reachable = p.position.distanceTo(this.robot.position) < REACH;
     const harvestable = p.phase === 'seeding' && p.seeds > 0;
-    const flowering = p.phase === 'flowering';
+    // crossing by hand needs the lab
+    const flowering = p.phase === 'flowering' && this.eco.chapter >= 2;
     const radius = Math.max(0.5, p.footprint * grownFraction(p.growth));
     const color = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
     this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
@@ -247,7 +248,7 @@ export class Gardener {
       const d2 = ray.distanceSqToSegment(p.position, top, along);
       const r = Math.max(0.35, p.footprint * scale);
       if (d2 >= r * r || along.distanceTo(ray.origin) >= groundDist + r) continue;
-      const actionable = (p.phase === 'seeding' && p.seeds > 0) || p.phase === 'flowering';
+      const actionable = (p.phase === 'seeding' && p.seeds > 0) || (p.phase === 'flowering' && this.eco.chapter >= 2);
       const score = (Math.sqrt(d2) / r) * (actionable ? ACTIONABLE_BIAS : 1);
       if (score < bestScore) {
         best = p;

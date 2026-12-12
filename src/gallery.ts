@@ -11,6 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { installHooks } from './core/hooks';
 import { Rng } from './core/Seed';
 import { Post } from './render/post';
+import { forceWild, forcedWildness } from './render/world';
 import { PlantRenderer } from './render/plants';
 import { CATALOGUE } from './sim/catalogue';
 import { BODY_PLANS, compatible, crossover, mutate, randomGenome, type Genome } from './sim/genome';
@@ -52,7 +53,9 @@ async function boot(): Promise<void> {
   controls.update();
 
   const post = new Post(renderer, scene, camera);
-  post.saturation.value = Number(params.get('sat') ?? 1);
+  // there's no planet here, so the look is set by hand: `wild`, from 0 to 1
+  forceWild.value = 1;
+  forcedWildness.value = Number(params.get('wild') ?? 0.4);
 
   let seed = Number(params.get('seed') ?? 1);
   let garden = new Group();

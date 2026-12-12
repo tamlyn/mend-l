@@ -1,8 +1,8 @@
 import { Vector3, type Camera } from 'three';
 import type { Gardener } from '../game/gardener';
 import { TURN_RATE, type Robot } from '../game/robot';
-import { cometHead } from '../render/cometView';
-import type { Payload } from '../sim/comets';
+import { podHead } from '../render/podView';
+import type { Payload } from '../sim/pods';
 import type { Ecosystem } from '../sim/ecosystem';
 import { Music } from './music';
 import { burst, bell, fm, hz, impulse, noiseBuffer, sweep, type Out } from './synth';
@@ -25,8 +25,8 @@ const WHISTLE = 0.18;
 
 /** how far away animals can be heard, in metres */
 const FAUNA_RANGE = 16;
-/** distance at which a comet sounds half as loud as close up, in metres */
-const COMET_HALF = 20;
+/** distance at which a pod sounds half as loud as close up, in metres */
+const POD_HALF = 20;
 /** seconds for continuous sounds to follow what they track */
 const GLIDE = 0.05;
 
@@ -55,7 +55,7 @@ export interface Levels {
 /**
  * Music and sound effects. Like the views it reads the game's state each
  * frame and plays what has changed: the robot's motor, the animals near it,
- * comets falling and landing, and the gardening the player does. Sounds are
+ * pods falling and landing, and the gardening the player does. Sounds are
  * as loud as they are near the robot and panned to where they are on screen.
  */
 export class Soundscape {
@@ -79,7 +79,7 @@ export class Soundscape {
 
   private readonly seen: Tally;
   private readonly hops = new Map<number, number>();
-  private readonly comets = new Map<number, Tracked>();
+  private readonly pods = new Map<number, Tracked>();
   private readonly listener = new Vector3();
   private readonly eye = new Vector3();
   private readonly right = new Vector3();
@@ -162,7 +162,7 @@ export class Soundscape {
     this.effectsLevel.gain.setTargetAtTime(EFFECTS * loudness(levels.effects), now, 0.05);
   }
 
-  /** silences the world while the game is paused, or its moths and comets would drone on */
+  /** silences the world while the game is paused, or its moths and pods would drone on */
   hold(paused: boolean): void {
     this.effects.gain.setTargetAtTime(paused ? 0 : 1, this.ctx.currentTime, 0.1);
   }
@@ -172,6 +172,7 @@ export class Soundscape {
     bell(this.out(this.effectsLevel), this.ctx.currentTime, this.music.tonesFrom(79)[0] as number, 0.07, 1.5);
   }
 
+  /** @param wildness how wild it is round the robot, from 0 to 1 */
   sync(wildness: number): void {
     const now = this.ctx.currentTime;
     this.listener.copy(this.robot.position);
@@ -182,7 +183,7 @@ export class Soundscape {
     this.syncGardening(now);
     this.syncMoths(now);
     this.syncHoppers(now);
-    this.syncComets(now);
+    this.syncPods(now);
   }
 
   /** the robot hitting the ground in the intro and bouncing twice */
@@ -204,8 +205,11 @@ export class Soundscape {
     const pace = r.moving * (1 + r.thrust * 1.5);
     glide(this.motor.frequency, 50 + 40 * pace, now);
     glide(this.motorLevel.gain, MOTOR * drive, now);
-    glide(this.treadPulse.frequency, 5 + 9 * pace, now);
-    glide(this.treads.level.gain, TREADS * drive, now);
+    // treads spinning on loose ground grind louder and higher
+    const slip = r.slipping;
+    glide(this.treadPulse.frequency, 5 + 9 * pace + 8 * slip, now);
+    glide(this.treads.level.gain, TREADS * Math.max(drive, 2 * slip), now);
+    glide(this.treads.filter.frequency, 1100 + 900 * slip, now);
     glide(this.booster.filter.frequency, 400 + 1200 * r.thrust, now);
     glide(this.booster.level.gain, BOOSTER * r.thrust, now);
   }
@@ -269,22 +273,22 @@ export class Soundscape {
     }
   }
 
-  private syncComets(now: number): void {
-    const comets = this.eco.comets;
+  private syncPods(now: number): void {
+    const pods = this.eco.pods;
     const live = new Set<number>();
-    for (const c of comets.comets) {
+    for (const c of pods.pods) {
       live.add(c.id);
-      const landed = comets.landed(c);
-      let tracked = this.comets.get(c.id);
+      const landed = pods.landed(c);
+      let tracked = this.pods.get(c.id);
       if (!tracked) {
         tracked = { kind: c.payload.kind, landed, whistle: landed ? null : this.loop('bandpass', 2600, 2) };
-        this.comets.set(c.id, tracked);
+        this.pods.set(c.id, tracked);
       }
       if (tracked.whistle && !landed) {
         const progress = Math.min(1, c.age / c.flight);
-        cometHead(c, c.age, _p);
+        podHead(c, c.age, _p);
         glide(tracked.whistle.filter.frequency, 2600 - 2200 * progress, now);
-        glide(tracked.whistle.level.gain, WHISTLE * Math.min(1, progress * 4) * this.cometLevel(_p), now);
+        glide(tracked.whistle.level.gain, WHISTLE * Math.min(1, progress * 4) * this.podLevel(_p), now);
         glide(tracked.whistle.pan.pan, this.panOf(_p), now);
       }
       if (landed && !tracked.landed) {
@@ -293,18 +297,18 @@ export class Soundscape {
         tracked.whistle = null;
         const d = c.target.distanceTo(this.listener);
         // the far side of the planet is muffled as well as quieter
-        boom(this.at(c.target, this.cometLevel(c.target)), now, 1, Math.max(0, 1 - d / (2 * this.eco.planet.radius)));
+        boom(this.at(c.target, this.podLevel(c.target)), now, 1, Math.max(0, 1 - d / (2 * this.eco.planet.radius)));
       }
     }
-    for (const [id, tracked] of this.comets) {
+    for (const [id, tracked] of this.pods) {
       if (live.has(id)) continue;
-      this.comets.delete(id);
+      this.pods.delete(id);
       this.stop(tracked.whistle, now);
       if (tracked.landed) this.collect(tracked.kind, now);
     }
   }
 
-  /** a rising arpeggio from the current chord as the robot opens a comet */
+  /** a rising arpeggio from the current chord as the robot opens a pod */
   private collect(kind: Payload['kind'], now: number): void {
     const out = this.out(this.effects);
     const seeds = kind === 'seeds';
@@ -314,8 +318,8 @@ export class Soundscape {
     if (!seeds) sweep(out, now, 300, 1200, 0.5, 0.04);
   }
 
-  private cometLevel(pos: Vector3): number {
-    return 1 / (1 + pos.distanceTo(this.listener) / COMET_HALF);
+  private podLevel(pos: Vector3): number {
+    return 1 / (1 + pos.distanceTo(this.listener) / POD_HALF);
   }
 
   /** -1 to 1, how far to the right of the camera's view `pos` is */

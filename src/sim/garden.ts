@@ -61,6 +61,8 @@ const KIN_RADIUS = 4;
  */
 const MAX_NEIGHBORS = 4;
 const MUTATION = 0.02;
+/** nothing takes root on ground steeper than this, as rise over run, which keeps the basin's walls bare */
+const MAX_GRADE = 1.5;
 /**
  * How far each self-sown generation is pulled back towards its species'
  * leader. Without it, mutations random-walk lineages into new species
@@ -102,10 +104,11 @@ export class Garden {
   blocked(dir: Vector3, genome: Genome): string | null {
     if (this.plants.length >= MAX_PLANTS) return 'The planet is full';
     if (this.planet.rockiness(dir) > 0.45) return 'Too rocky';
+    if (this.planet.grade(dir) > MAX_GRADE) return 'Too steep';
     const foot = footprintOf(genome);
     const r = this.planet.radius;
-    for (const rock of this.planet.rocks) {
-      if (rock.dir.distanceTo(dir) * r < rock.radius + foot) return 'Too rocky';
+    for (const o of this.planet.obstacles) {
+      if (o.dir.distanceTo(dir) * r < o.radius + foot) return 'Too rocky';
     }
     const pos = this.planet.surfacePoint(dir, _p);
     for (const other of this.near(pos, foot + 1.5)) {

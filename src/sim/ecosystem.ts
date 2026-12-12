@@ -1,16 +1,27 @@
 import type { Vector3 } from 'three';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
-import { Comets, type CometsSave, type Payload } from './comets';
 import { Fauna, type FaunaSave } from './fauna';
 import { Garden, type PlantSave } from './garden';
 import { SeedLibrary } from './library';
 import { LifeField } from './life';
 import { Planet } from './planet';
+import { Pods, type PodsSave, type Payload } from './pods';
 import { Taxonomy, type Species } from './species';
 import { wildness, type Wildness } from './wildness';
+import { Wreck } from './wreck';
 
-export type Arrival = 'moths' | 'hopper';
+/** something that happened in a tick that the player should hear about */
+export type Event = 'moths' | 'hopper' | 'lab';
+
+/**
+ * 1 while the robot is stuck in the basin, and 2 once it has climbed out and
+ * found the lab, which lets it cross plants by hand.
+ */
+export type Chapter = 1 | 2;
+
+/** how close the robot has to drive to the lab to find it, in metres beyond its footprint */
+const LAB_REACH = 3;
 
 export interface EcosystemSave {
   species: { name: string; genome: number[] }[];
@@ -19,7 +30,8 @@ export interface EcosystemSave {
   /** the life field's samples as base64 float32s */
   life: string;
   fauna: FaunaSave;
-  comets: CometsSave;
+  pods: PodsSave;
+  chapter: Chapter;
 }
 
 /**
@@ -33,21 +45,24 @@ export class Ecosystem {
   readonly library: SeedLibrary;
   readonly life: LifeField;
   readonly fauna: Fauna;
-  readonly comets: Comets;
+  readonly pods: Pods;
+  readonly wreck: Wreck;
+  chapter: Chapter = 1;
   private wild: Wildness | null = null;
   private wildKey = '';
 
-  /** @param firstComet seconds until the first comet, for testing */
+  /** @param firstPod seconds until the first pod, for testing */
   constructor(
     readonly seed: number,
-    firstComet?: number,
+    firstPod?: number,
   ) {
     this.planet = new Planet(seed);
     this.garden = new Garden(this.planet, new Rng(seed ^ 0x9a4d), this.taxonomy);
     this.library = new SeedLibrary(this.taxonomy);
     this.life = new LifeField(this.planet);
     this.fauna = new Fauna(this.planet, this.garden, new Rng(seed ^ 0xfa07));
-    this.comets = new Comets(this.planet, new Rng(seed ^ 0xc0e7), firstComet);
+    this.wreck = new Wreck(this.planet);
+    this.pods = new Pods(this.planet, this.wreck, new Rng(seed ^ 0xc0e7), firstPod);
     const starter = CATALOGUE[0]!;
     this.taxonomy.register(starter.name, starter.genome);
   }
@@ -59,14 +74,20 @@ export class Ecosystem {
   }
 
   /**
-   * @param near where the robot is, so the first comet can land nearby
-   * @returns animals that arrived this tick
+   * @param robot where the robot is, so the first pod can land nearby and it can find the lab
+   * @returns what happened this tick
    */
-  update(dt: number, near: Vector3): Arrival[] {
+  update(dt: number, robot: Vector3): Event[] {
     this.garden.update(dt);
     this.life.update(dt, this.garden.plants);
-    this.comets.update(dt, near);
-    return this.fauna.update(dt);
+    this.pods.update(dt, robot, this.chapter === 1);
+    const events: Event[] = this.fauna.update(dt);
+    const { lab } = this.planet.basin;
+    if (this.chapter === 1 && lab.dir.distanceTo(robot) * this.planet.radius < lab.radius + LAB_REACH) {
+      this.chapter = 2;
+      events.push('lab');
+    }
+    return events;
   }
 
   save(): EcosystemSave {
@@ -76,7 +97,8 @@ export class Ecosystem {
       library: this.library.save(),
       life: toBase64(new Uint8Array(this.life.life.buffer)),
       fauna: this.fauna.save(),
-      comets: this.comets.save(),
+      pods: this.pods.save(),
+      chapter: this.chapter,
     };
   }
 
@@ -86,10 +108,11 @@ export class Ecosystem {
     this.library.load(saved.library);
     this.life.load(new Float32Array(fromBase64(saved.life).buffer));
     this.fauna.load(saved.fauna);
-    this.comets.load(saved.comets);
+    this.pods.load(saved.pods);
+    this.chapter = saved.chapter;
   }
 
-  /** adds a comet's seeds to the library; returns their species, or null for energy */
+  /** adds a pod's seeds to the library; returns their species, or null for energy */
   unpack(payload: Payload): Species | null {
     if (payload.kind === 'energy') return null;
     const species = payload.discovery

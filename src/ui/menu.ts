@@ -25,6 +25,7 @@ export class PauseMenu {
   private readonly music = slider();
   private readonly effects = slider();
   private readonly fresh = el('button', '', 'New game');
+  private readonly goal = el('p', 'goal');
   /** whether New game has been clicked once and is asking to be sure */
   private sure = false;
 
@@ -68,6 +69,7 @@ export class PauseMenu {
     const panel = el('div', 'panel');
     panel.append(
       el('h2', '', 'Paused'),
+      this.goal,
       buttons,
       el('h3', '', 'Sound'),
       settings,
@@ -83,7 +85,9 @@ export class PauseMenu {
     return !this.screen.hidden;
   }
 
-  open(): void {
+  /** @param goal what the player is working towards */
+  open(goal: string): void {
+    this.goal.textContent = goal;
     this.sure = false;
     this.fresh.textContent = 'New game';
     this.refresh();

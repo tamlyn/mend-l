@@ -15,12 +15,17 @@ import { attribute, vec3 } from 'three/tsl';
 import { valueNoise3 } from '../core/NoiseJS';
 import { Rng } from '../core/Seed';
 import type { LifeField } from '../sim/life';
-import type { Planet } from '../sim/planet';
-import { nightHere, wildnessLevel } from './world';
+import { smoothstep, type Planet } from '../sim/planet';
+import { nightHere, wildnessHere } from './world';
 
 const DUST = new Color('#c4ae98');
 const DUST_DARK = new Color('#a8948c');
 const ROCK = new Color('#8a80a0');
+/** the basin's sheer walls */
+const CLIFF = new Color('#7a6e88');
+/** the loose stones of the landslide */
+const RUBBLE = new Color('#9a8a86');
+const RUBBLE_DARK = new Color('#7c6e72');
 
 /** moss comes in patches of these, so living ground isn't one flat colour */
 const MOSSES = [new Color('#c98a84'), new Color('#5f9e8a'), new Color('#8a78b4')];
@@ -57,6 +62,7 @@ export class Ground {
     const v = new Vector3();
     const centroid = new Vector3();
     const c = new Color();
+    const rubble = new Color();
 
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).normalize();
@@ -71,7 +77,10 @@ export class Ground {
       centroid.normalize();
       const n = valueNoise3(centroid.x * 40, centroid.y * 40, centroid.z * 40, 17) * 0.5 + 0.5;
       const rockiness = planet.rockiness(centroid);
-      c.copy(DUST).lerp(DUST_DARK, n * 0.7).lerp(ROCK, rockiness);
+      const cliff = smoothstep(0.9, 1.6, planet.grade(centroid));
+      // speckled, so the rubble reads as stones rather than a stain
+      const stones = rubble.copy(RUBBLE).lerp(RUBBLE_DARK, valueNoise3(centroid.x * 90, centroid.y * 90, centroid.z * 90, 5) * 0.5 + 0.5);
+      c.copy(DUST).lerp(DUST_DARK, n * 0.7).lerp(ROCK, rockiness).lerp(stones, planet.rubble(centroid) * 0.85).lerp(CLIFF, cliff);
       c.toArray(this.dust, f * 3);
       // broad patches of each moss colour, with per-face jitter
       const m = valueNoise3(centroid.x * 6, centroid.y * 6, centroid.z * 6, 31) * 0.5 + 0.5;
@@ -96,7 +105,7 @@ export class Ground {
     geo.computeVertexNormals();
 
     const mat = new MeshStandardNodeMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
-    const glow = attribute<'float'>('life', 'float').mul(nightHere()).mul(wildnessLevel).mul(0.25);
+    const glow = attribute<'float'>('life', 'float').mul(nightHere()).mul(wildnessHere()).mul(0.25);
     mat.emissiveNode = vec3(MOSS_GLOW.r, MOSS_GLOW.g, MOSS_GLOW.b).mul(glow);
     this.mesh = new Mesh(geo, mat);
     this.mesh.receiveShadow = true;
