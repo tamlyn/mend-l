@@ -137,11 +137,10 @@ export class Gardener {
 
   private aimAtPlant(p: Plant, input: Input, dt: number): string | null {
     const reachable = p.position.distanceTo(this.robot.position) < REACH;
-    const harvestable = p.phase === 'seeding' && p.seeds > 0;
-    // crossing by hand needs the lab
-    const flowering = p.phase === 'flowering' && this.eco.chapter >= 2;
+    const harvestable = this.harvestable(p);
+    const dustable = this.dustable(p);
     const radius = Math.max(0.5, p.footprint * grownFraction(p.growth));
-    const color = harvestable ? HARVEST : flowering ? POLLEN : NEUTRAL;
+    const color = harvestable ? HARVEST : dustable ? POLLEN : NEUTRAL;
     this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
 
@@ -149,7 +148,7 @@ export class Gardener {
       this.harvest(p);
       return null;
     }
-    const pollenHint = flowering ? this.dust(p, input) : null;
+    const pollenHint = dustable ? this.dust(p, input) : null;
 
     if (input.held('Mouse2') && this.spend(BEAM_COST * dt)) {
       p.boost = BEAM_BOOST;
@@ -202,6 +201,15 @@ export class Gardener {
     return '';
   }
 
+  private harvestable(p: Plant): boolean {
+    return p.phase === 'seeding' && p.seeds > 0;
+  }
+
+  /** whether the robot can take or give pollen here; crossing by hand needs the lab */
+  private dustable(p: Plant): boolean {
+    return p.phase === 'flowering' && this.eco.chapter >= 2;
+  }
+
   private nameOf(species: number): string {
     return this.taxonomy.species[species]?.name ?? 'Unknown';
   }
@@ -209,8 +217,9 @@ export class Gardener {
   private aimAtGround(point: Vector3, input: Input): string | null {
     const dir = _d.copy(point).normalize();
     const normal = this.planet.surfaceNormal(dir, _n);
-    const seed = this.selected === null ? undefined : this.library.peek(this.selected);
-    if (!seed) {
+    const selected = this.selected;
+    const seed = selected === null ? undefined : this.library.peek(selected);
+    if (selected === null || !seed) {
       this.cursor.show(point, normal, 0.4, NEUTRAL, 0.3);
       return this.library.stocked.length ? null : 'No seeds. Harvest some from a plant gone to seed';
     }
@@ -219,13 +228,12 @@ export class Gardener {
     this.cursor.show(point, normal, footprintOf(seed), problem ? INVALID : VALID, problem ? 0.45 : 0.9);
     if (problem) return problem;
 
-    const name = this.nameOf(this.selected as number);
     if (input.pressed('Mouse0')) {
-      const taken = this.library.take(this.selected as number);
+      const taken = this.library.take(selected);
       if (taken && this.garden.plant(taken, dir)) this.tally.planted++;
       return null;
     }
-    return `Click to plant ${name}`;
+    return `Click to plant ${this.nameOf(selected)}`;
   }
 
   /** the plant or ground point under the pointer */
@@ -248,7 +256,7 @@ export class Gardener {
       const d2 = ray.distanceSqToSegment(p.position, top, along);
       const r = Math.max(0.35, p.footprint * scale);
       if (d2 >= r * r || along.distanceTo(ray.origin) >= groundDist + r) continue;
-      const actionable = (p.phase === 'seeding' && p.seeds > 0) || (p.phase === 'flowering' && this.eco.chapter >= 2);
+      const actionable = this.harvestable(p) || this.dustable(p);
       const score = (Math.sqrt(d2) / r) * (actionable ? ACTIONABLE_BIAS : 1);
       if (score < bestScore) {
         best = p;
