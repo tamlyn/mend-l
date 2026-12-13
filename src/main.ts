@@ -231,7 +231,7 @@ async function boot(): Promise<void> {
 
   const startIntro = (): void => {
     mode = 'intro';
-    intro = new Intro(robot, rig, hud, wreckView, () => sound.crash());
+    intro = new Intro(robot, rig, hud, wreckView, labView, sound);
     scene.add(intro.object);
   };
   const startPlay = (): void => {
@@ -250,7 +250,8 @@ async function boot(): Promise<void> {
   else {
     rig.setLevel('planet');
     rig.snap();
-    robot.object.visible = saved !== null;
+    // on a new game the lab is still aboard the ship
+    robot.object.visible = labView.object.visible = saved !== null;
     void showTitle(saved !== null).then((choice) => {
       if (choice === 'new' && saved) newGame();
       else if (choice === 'new') startIntro();
@@ -383,6 +384,8 @@ async function boot(): Promise<void> {
     rig.update(dt, turn, mode === 'play' && !paused ? input.wheelSteps : 0);
     if (!frozen) sky.advance(worldDt);
     sky.update(robot.position, rig.camera.position, rig.altitude);
+    // beyond the fog's far edge, plants are the colour of the fog anyway
+    gardenView.cull(rig.camera, planet.radius, sky.fog.far);
     hud.setGoal(mode === 'play' && rig.levelName === 'planet' && !hud.showingCard ? goal() : null);
     sound.sync(around);
     post.render();

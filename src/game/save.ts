@@ -1,7 +1,7 @@
 import type { EcosystemSave } from '../sim/ecosystem';
 
 /** bump when the shape changes; older saves are then ignored */
-const VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface GameSave {
   version: number;
@@ -21,7 +21,7 @@ export function readSave(seed: number): GameSave | null {
   try {
     const text = localStorage.getItem(key(seed));
     const save = text ? (JSON.parse(text) as GameSave) : null;
-    return save?.version === VERSION ? save : null;
+    return save?.version === SAVE_VERSION ? save : null;
   } catch (e) {
     console.warn('Ignoring unreadable save', e);
     return null;
@@ -30,7 +30,7 @@ export function readSave(seed: number): GameSave | null {
 
 export function writeSave(seed: number, save: Omit<GameSave, 'version'>): void {
   try {
-    localStorage.setItem(key(seed), JSON.stringify({ version: VERSION, ...save }));
+    localStorage.setItem(key(seed), JSON.stringify({ version: SAVE_VERSION, ...save }));
   } catch (e) {
     // most likely the storage quota; the game carries on unsaved
     console.warn('Could not save', e);

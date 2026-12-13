@@ -2,11 +2,12 @@
  * Boots the game in a WebGPU-capable headless Chromium, waits for it to be
  * ready and saves a screenshot. Any unrecognised --flag is passed through as
  * a URL parameter. --page gallery.html shoots the plant gallery instead.
+ * --load shots/late.json opens a save written by `tools/balance.ts --save`.
  *
  *   npx tsx tools/shoot.ts --out shots/walk.png --zoom walk --tod 0.4 --keys KeyW:2000
  */
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { launchWebGPU } from './launch';
 
@@ -27,7 +28,7 @@ function parseArgs(argv: string[]): Record<string, string> {
 }
 
 async function main(): Promise<void> {
-  const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, page: path = '', ...rest } = parseArgs(
+  const { w = '1600', h = '900', out = `shots/shot-${Date.now()}.png`, settle = '30', keys, page: path = '', load, ...rest } = parseArgs(
     process.argv.slice(2),
   );
   const q = new URLSearchParams({ freeze: '1', title: '0', tutorial: '0', ...rest });
@@ -41,6 +42,10 @@ async function main(): Promise<void> {
   });
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
 
+  if (load) {
+    const key = `space-garden:${rest['seed'] ?? 1}`;
+    await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [key, readFileSync(load, 'utf8')] as const);
+  }
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && (window.__garden.ready || window.__garden.error !== null), undefined, {
     timeout: 60000,

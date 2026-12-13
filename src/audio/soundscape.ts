@@ -199,6 +199,11 @@ export class Soundscape {
     }
   }
 
+  /** something heavy coming down a long way off, as the lab does in the intro */
+  thud(): void {
+    boom(this.out(this.effects), this.ctx.currentTime, 0.8, 0.3);
+  }
+
   private syncRobot(now: number): void {
     const r = this.robot;
     const drive = Math.max(r.moving, 0.6 * Math.min(1, Math.abs(r.turnRate) / TURN_RATE));

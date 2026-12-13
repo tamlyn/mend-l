@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   Color,
+  type Camera,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -49,6 +50,11 @@ export class GardenView {
       entry.key = key;
       this.renderer.update(entry.handle, growth, bloom, seeded);
     }
+  }
+
+  /** hides the patches of plants the camera can't see; see PlantBatch.cull */
+  cull(camera: Camera, planetRadius: number, maxDepth: number): void {
+    this.renderer.cull(camera.position, camera.getWorldDirection(_v), planetRadius, maxDepth);
   }
 }
 

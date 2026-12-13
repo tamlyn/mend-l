@@ -11,7 +11,7 @@ describe('Planet', () => {
     const rng = new Rng(2);
     for (let i = 0; i < 500; i++) {
       const r = planet.surfaceRadius(randomDir(rng));
-      expect(Math.abs(r - planet.radius)).toBeLessThan(12);
+      expect(Math.abs(r - planet.radius)).toBeLessThan(24);
     }
   });
 
@@ -31,7 +31,7 @@ describe('Planet', () => {
 
   it('sinks the basin floor well below the ground round it', () => {
     const { center, lab } = planet.basin;
-    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(6);
+    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(12);
     expect(planet.onFloor(center)).toBe(true);
     expect(planet.onFloor(lab.dir)).toBe(false);
   });
@@ -42,7 +42,7 @@ describe('Planet', () => {
       center.clone().multiplyScalar(Math.cos(metres / planet.radius)).addScaledVector(toward, Math.sin(metres / planet.radius)).normalize();
     const steepest = (toward: Vector3): number => {
       let max = 0;
-      for (let m = 0; m < 34; m += 0.5) max = Math.max(max, planet.grade(at(toward, m)));
+      for (let m = 0; m < 68; m += 0.5) max = Math.max(max, planet.grade(at(toward, m)));
       return max;
     };
     for (const angle of [1, 2, 3, 4, 5]) {
@@ -51,7 +51,7 @@ describe('Planet', () => {
     const up = steepest(slide);
     expect(up).toBeGreaterThan(BARE_GRIP);
     expect(up).toBeLessThan(ROOTED_GRIP * 0.9);
-    expect(planet.loose(at(slide, 20))).toBe(true);
+    expect(planet.loose(at(slide, 40))).toBe(true);
   });
 
   it('keeps rocks off the walls and the landslide', () => {
@@ -59,7 +59,7 @@ describe('Planet', () => {
   });
 
   it('raycasts onto the ground from above', () => {
-    const origin = new Vector3(0, 0, 200);
+    const origin = new Vector3(0, 0, 400);
     const hit = planet.raycast(origin, new Vector3(0, 0, -1));
     expect(hit).not.toBeNull();
     const r = hit!.length();

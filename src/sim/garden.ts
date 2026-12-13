@@ -47,7 +47,7 @@ export interface PlantSave {
   pollen: number[] | null;
 }
 
-export const MAX_PLANTS = 4000;
+export const MAX_PLANTS = 16000;
 const CELL = 5;
 /** chance a dropped seed takes root */
 const GERMINATION = 0.5;

@@ -41,6 +41,11 @@ export class Sound {
     this.scape?.crash();
   }
 
+  /** the lab coming down in the intro */
+  thud(): void {
+    this.scape?.thud();
+  }
+
   get levels(): Readonly<Levels> {
     return this.current;
   }

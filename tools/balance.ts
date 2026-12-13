@@ -3,7 +3,7 @@
  * planet comes along, for tuning how long climbing out of the basin and
  * rewilding take.
  *
- *   npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--idle] [--every 6]
+ *   npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--idle] [--every 6] [--save shots/late.json]
  *
  * The bot does one thing every few seconds, roughly an attentive player's
  * pace once walking is counted. It never uses the grow beam. In the basin it
@@ -12,8 +12,10 @@
  * fetches pods, plants seeds where the garden is thinnest (rarest species
  * first), harvests seed heads, and crosses compatible flowers of different
  * species. --idle plants the starter seeds on the basin floor and then leaves
- * the planet alone.
+ * the planet alone. --save writes the end state as a game save, which
+ * `tools/shoot.ts --load` can open in the browser.
  */
+import { writeFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { Rng } from '../src/core/Seed';
 import { Ecosystem } from '../src/sim/ecosystem';
@@ -21,6 +23,7 @@ import { compatible } from '../src/sim/genome';
 import type { Plant } from '../src/sim/garden';
 import { tangentOf } from '../src/sim/planet';
 import { grip } from '../src/sim/traction';
+import { SAVE_VERSION, type GameSave } from '../src/game/save';
 import { TARGET_SPECIES } from '../src/sim/wildness';
 
 const args = process.argv.slice(2);
@@ -32,6 +35,7 @@ const minutes = flag('minutes', 180);
 const seed = flag('seed', 1);
 const every = flag('every', 6);
 const idle = args.includes('--idle');
+const saveTo = args.includes('--save') ? args[args.indexOf('--save') + 1] : undefined;
 
 const DT = 0.5;
 const WALK = 4;
@@ -206,7 +210,9 @@ let climbed: number | null = null;
 const started = performance.now();
 let won: number | null = null;
 console.log(' time  plants  species  eff  cover  diver  moths  hoppers  fauna  score');
+let elapsed = 0;
 for (let t = 0; t <= minutes * 60; t += DT) {
+  elapsed = t;
   eco.update(DT, bot);
   busy -= DT;
   if (!idle && busy <= 0) {
@@ -249,4 +255,11 @@ for (const [id, n] of [...census()].sort((a, b) => b[1] - a[1])) {
   const g = s.genome;
   const traits = `growth ${g.growthRate.toFixed(2)}  spread ${g.spread.toFixed(2)}  seeds ${g.seedCount.toFixed(2)}`;
   console.log(`${String(n).padStart(5)}  ${s.name.padEnd(26)} ${traits}`);
+}
+
+if (saveTo) {
+  const heading = tangentOf(bot, new Vector3());
+  const save: GameSave = { version: SAVE_VERSION, played: elapsed, won: false, energy: 1, timeOfDay: 0.4, robot: { dir: bot.toArray(), heading: heading.toArray() }, eco: eco.save() };
+  writeFileSync(saveTo, JSON.stringify(save));
+  console.log(`saved to ${saveTo}`);
 }

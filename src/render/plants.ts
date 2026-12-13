@@ -6,6 +6,7 @@ import {
   InstancedBufferGeometry,
   Mesh,
   Quaternion,
+  Sphere,
   Vector3,
   type Matrix4,
   type Object3D,
@@ -108,18 +109,41 @@ function createMaterial(): MeshStandardNodeMaterial {
 
 let material: MeshStandardNodeMaterial | null = null;
 
-/** All the plants that share one shape. Grows its buffers as plants are added. */
+/**
+ * How many patches the planet's plants are split into. Each shape gets a
+ * batch per patch it grows in, so patches out of sight can be skipped, at
+ * the cost of more draw calls for the patches in sight.
+ */
+const REGIONS = 40;
+/**
+ * How far below the nominal radius the ground can dip outside the basin, in
+ * metres. Below this, a batch is assumed to be hidden behind the planet.
+ */
+const LOWEST_GROUND = 6;
+
+/**
+ * All the plants that share one shape in one patch of the planet. Grows its
+ * buffers as plants are added, and keeps bounds round its plants so that
+ * it can be culled.
+ */
 export class PlantBatch {
   private body: Mesh<InstancedBufferGeometry>;
   private flowers: Mesh<InstancedBufferGeometry>;
   private capacity = 0;
   private count = 0;
+  /** round every plant fully grown, for frustum culling, which three does from the geometry's bounds */
+  private readonly bounds = new Sphere();
+  /** how far from its base a mature plant of this shape reaches, at unit size */
+  private readonly reach: number;
+  /** the lowest ground any of its plants stands on, as distance from the planet's centre */
+  private lowest = Infinity;
 
   constructor(
     private readonly template: PlantGeometry,
     private readonly parent: Object3D,
   ) {
     material ??= createMaterial();
+    this.reach = Math.max(extent(template.body), extent(template.flowers));
     this.body = this.resized(null, template.body, 16);
     this.flowers = this.resized(null, template.flowers, 16);
     this.parent.add(this.body, this.flowers);
@@ -130,6 +154,8 @@ export class PlantBatch {
     if (this.count === this.capacity) this.grow(this.capacity * 2);
     const i = this.count++;
     matrix.decompose(_p, _q, _s);
+    this.bounds.union(_sphere.set(_p, this.reach * _s.x));
+    this.lowest = Math.min(this.lowest, _p.length());
     for (const mesh of [this.body, this.flowers]) {
       set(mesh, i, 'iPlace', [_p.x, _p.y, _p.z, _s.x]);
       set(mesh, i, 'iTurn', [_q.x, _q.y, _q.z, _q.w]);
@@ -150,6 +176,22 @@ export class PlantBatch {
     set(this.flowers, i, 'iAccent', [...colors.accent.toArray(), bloom]);
     const petal = seeded ? SEED_COLOR : colors.petal;
     set(this.flowers, i, 'iPetal', [...petal.toArray(), seeded ? 0.6 : colors.glow]);
+  }
+
+  /**
+   * Shows the batch unless it's certainly out of sight: deeper into the view
+   * than `maxDepth`, or behind the planet. The renderer does the frustum
+   * culling, for the shadows too.
+   *
+   * @param forward unit vector the camera looks along
+   */
+  cull(eye: Vector3, forward: Vector3, planetRadius: number, maxDepth: number): void {
+    const b = this.bounds;
+    const toward = _v.subVectors(b.center, eye);
+    const depth = toward.dot(forward);
+    const distance = toward.length();
+    const visible = depth - b.radius < maxDepth && !behind(eye, b, distance, Math.min(planetRadius - LOWEST_GROUND, this.lowest - 1));
+    this.body.visible = this.flowers.visible = visible;
   }
 
   /**
@@ -184,11 +226,11 @@ export class PlantBatch {
       geo.setAttribute(name, next);
     }
     geo.instanceCount = this.count;
+    // the template's bounds are for one plant at the origin
+    geo.boundingSphere = this.bounds;
     const next = new Mesh(geo, material!);
     next.castShadow = true;
     next.receiveShadow = true;
-    // instances are spread over the planet, so the template's bounds would cull wrongly
-    next.frustumCulled = false;
     return next;
   }
 }
@@ -205,15 +247,20 @@ export interface PlantHandle {
   readonly colors: PlantColors;
 }
 
-/** Draws plants, sharing a mesh between all plants with the same rounded shape. */
+/**
+ * Draws plants, sharing a mesh between all the plants in a patch of the
+ * planet with the same rounded shape.
+ */
 export class PlantRenderer {
   private readonly batches = new Map<string, PlantBatch>();
+  /** the centre of each patch, spread evenly over the planet */
+  private readonly regions = fibonacciSphere(REGIONS);
 
   constructor(private readonly parent: Object3D) {}
 
   /** @param matrix places the plant; it stays put */
   add(genome: Genome, matrix: Matrix4): PlantHandle {
-    const key = shapeKey(shapeOf(genome));
+    const key = `${shapeKey(shapeOf(genome))}|${this.regionOf(_v.setFromMatrixPosition(matrix))}`;
     let batch = this.batches.get(key);
     if (!batch) {
       batch = new PlantBatch(plantGeometry(genome), this.parent);
@@ -228,9 +275,59 @@ export class PlantRenderer {
     h.batch.update(h.slot, growth, bloom, seeded, h.colors);
   }
 
+  /** see PlantBatch.cull */
+  cull(eye: Vector3, forward: Vector3, planetRadius: number, maxDepth: number): void {
+    for (const batch of this.batches.values()) batch.cull(eye, forward, planetRadius, maxDepth);
+  }
+
   get meshCount(): number {
     return this.batches.size;
   }
+
+  private regionOf(pos: Vector3): number {
+    let best = 0;
+    let bestDot = -Infinity;
+    for (const [i, c] of this.regions.entries()) {
+      const d = c.dot(pos);
+      if (d > bestDot) {
+        bestDot = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+}
+
+/**
+ * Whether a sphere seen from `eye` is wholly hidden behind a ball of radius
+ * `occluder` at the origin: it lies inside the cone the ball fills, and
+ * beyond the distance at which sight lines in that cone hit it.
+ */
+function behind(eye: Vector3, s: Sphere, distance: number, occluder: number): boolean {
+  const eyeDistance = eye.length();
+  if (eyeDistance <= occluder || distance <= s.radius) return false;
+  const tangent = Math.sqrt(eyeDistance * eyeDistance - occluder * occluder);
+  if (distance - s.radius < tangent) return false;
+  const cone = Math.asin(occluder / eyeDistance);
+  const angle = Math.acos(Math.min(1, Math.max(-1, -_v.subVectors(s.center, eye).dot(eye) / (distance * eyeDistance))));
+  return angle + Math.asin(s.radius / distance) < cone;
+}
+
+/** how far from its origin a geometry reaches */
+function extent(geo: BufferGeometry): number {
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const b = geo.boundingSphere!;
+  // a shape without flowers has an empty flowers geometry
+  return b.radius >= 0 ? b.center.length() + b.radius : 0;
+}
+
+function fibonacciSphere(n: number): Vector3[] {
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  return Array.from({ length: n }, (_, i) => {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const r = Math.sqrt(1 - y * y);
+    return new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
+  });
 }
 
 /** seed heads replace the petals once a plant has gone to seed */
@@ -238,3 +335,5 @@ const SEED_COLOR = new Color('#f4e6c0');
 const _p = new Vector3();
 const _q = new Quaternion();
 const _s = new Vector3();
+const _v = new Vector3();
+const _sphere = new Sphere();

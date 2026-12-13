@@ -1,6 +1,6 @@
 # Space Garden
 
-A gardening game on a tiny barren planet. See [docs/plan.md](docs/plan.md).
+A gardening game on a small barren planet. See [docs/plan.md](docs/plan.md).
 
 ```
 npm install
@@ -15,6 +15,6 @@ URL parameters for testing: `seed`, `tod` (time of day, 0–1, 0.5 is noon), `zo
 
 The game saves to localStorage every 30 seconds and when the page is hidden, one save per seed. `fresh=1` deletes the save and starts again. `save=0` neither loads nor saves, and nor does `demo=1`.
 
-`npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--every 6] [--idle]` plays a whole game headless with a scripted gardener, reports when it climbs out of the basin and the wildness score every five minutes, then the plants per species. `--idle` plants the starter seeds and leaves the planet alone.
+`npx tsx tools/balance.ts [--minutes 180] [--seed 1] [--every 6] [--idle] [--save shots/late.json]` plays a whole game headless with a scripted gardener, reports when it climbs out of the basin and the wildness score every five minutes, then the plants per species. `--idle` plants the starter seeds and leaves the planet alone. `--save` writes the end state as a game save.
 
-`npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000,move:700:500,Mouse0:80` takes a screenshot in headless Chromium while the dev server is running. It passes `title=0` and `tutorial=0` unless told otherwise, so add `--title 1` to shoot the title screen and intro. Join keys with `+` to hold them together (`ShiftLeft+KeyW:700`), and end a step with `:hold` to keep the keys down for the screenshot. Add `--page gallery.html` to shoot the gallery.
+`npm run shoot -- --out shots/x.png --zoom walk --tod 0.4 --keys KeyW:2000,move:700:500,Mouse0:80` takes a screenshot in headless Chromium while the dev server is running. It passes `title=0` and `tutorial=0` unless told otherwise, so add `--title 1` to shoot the title screen and intro. Join keys with `+` to hold them together (`ShiftLeft+KeyW:700`), and end a step with `:hold` to keep the keys down for the screenshot. Add `--page gallery.html` to shoot the gallery, and `--load shots/late.json` to open a save written by the balance script, which is handy for checking performance with a full planet.

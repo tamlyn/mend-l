@@ -6,8 +6,8 @@ import { dot, equirectUV, mix, normalize, positionWorld, smoothstep, texture, un
 export const sunDirection = uniform(new Vector3(0, 1, 0));
 
 /** texels round the equator of the wildness map, and from pole to pole */
-export const WILD_MAP_WIDTH = 128;
-export const WILD_MAP_HEIGHT = 64;
+export const WILD_MAP_WIDTH = 256;
+export const WILD_MAP_HEIGHT = 128;
 
 /**
  * Local wildness over the whole planet, from 0 to 1, as an equirectangular

@@ -167,7 +167,7 @@ export class Pods {
       if (close) {
         dir = this.offset(close, this.rng.range(...FIRST_DISTANCE));
       } else if (confined) {
-        dir = this.offset(planet.basin.center, Math.sqrt(this.rng.float()) * 20);
+        dir = this.offset(planet.basin.center, Math.sqrt(this.rng.float()) * planet.basin.floor);
       } else {
         dir = randomDir(this.rng);
       }

@@ -1,12 +1,12 @@
 # Space Garden — plan
 
-A gardening game on a tiny planet. You're a small gardening robot from a seed ship that broke up in orbit over a barren world. You crash-land in a deep crater with a handful of seeds. Plant your way out, find the ship's genome lab, then breed new varieties and coax the whole planet back to life until animals arrive and the place can look after itself.
+A gardening game on a small planet. You're a small gardening robot from a seed ship that broke up in orbit over a barren world. You crash-land in a deep crater with a handful of seeds. Plant your way out, find the ship's genome lab, then breed new varieties and coax the whole planet back to life until animals arrive and the place can look after itself.
 
 This plan covers the first version: one planet in two chapters, playable start to finish. Later ideas are collected at the end.
 
 ## Story and chapters
 
-The seed ship's cargo is scattered: some of it in orbit as a spreading ring of debris that keeps dropping cargo pods, and one big piece, the genome lab, on the crater's rim. There's no need to explain why the robot gardens. It's a gardening robot. Why the planet died, and where the animals come from, is a mystery to leave for later.
+The seed ship's cargo is scattered: some of it in orbit as a spreading ring of debris that keeps dropping cargo pods, and one big piece, the genome lab, which fell with the robot and came down on the crater's rim. There's no need to explain why the robot gardens. It's a gardening robot. Why the planet died, and where the animals come from, is a mystery to leave for later.
 
 1. **The crater.** The robot lands in a deep basin with walls too steep to climb. One side has collapsed into a landslide of loose rubble, gentler than the walls but too loose for the treads. Roots bind loose ground, so the goal is to plant your way up the landslide. There are no score targets in this chapter. Pods land inside the crater and bring only one new species, so the player learns planting, the grow beam, harvesting and pods with little to juggle. Moths can still arrive and cross plants, which hints at what crossing does before the player can do it themselves.
 2. **The planet.** At the top of the landslide, just over the rim where the player can't miss it, is the ship's genome lab. Finding it unlocks crossing plants by hand. From here the goal is to rewild the whole planet. Pods land anywhere and bring the rest of the catalogue.
@@ -42,20 +42,20 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 
 ## The planet
 
-- Radius about 50 m, so under a minute and a half to drive round at robot speed. The number is easy to tune, and later planets can be bigger.
+- Radius 100 m, so about two and a half minutes to drive round at robot speed. The number is easy to tune.
 - A subdivided icosphere displaced by noise: gentle hills, a few rocky outcrops and craters. Flat shaded.
-- **The basin** where the game starts: a floor about 22 m in radius, 10 m below the ground round it, ringed by cliffs about 5 m across. On one side a landslide rises from 6 m to 32 m from the centre, steepest in the middle at a grade of about 0.7 (35°). The planet's hills are calmed inside the basin so the landslide is about as steep on every seed. The cliffs are coloured as rock and the landslide as speckled rubble.
+- **The basin** where the game starts: a floor about 44 m in radius, 20 m below the ground round it, ringed by cliffs about 10 m across. On one side a landslide rises from 12 m to 64 m from the centre, steepest in the middle at a grade of about 0.7 (35°). The planet's hills are calmed inside the basin so the landslide is about as steep on every seed. The cliffs are coloured as rock and the landslide as speckled rubble.
 - **Loose ground**: the basin's walls and the landslide. Firm ground can be driven up at any slope, as before, but on loose ground the robot can only climb a grade of 0.25 when it's bare, rising to 0.85 where the ground is fully alive. The walls are steeper than any roots can hold. Only loose ground has this rule, because the planet's ordinary terrain has steep spots (small crater walls, outcrop flanks) that would trap the robot.
 - Nothing takes root on ground steeper than a grade of 1.5, which keeps plants off the cliffs.
 - The ground height is an analytic function of direction, so ground queries are cheap and need no raycasts against the mesh.
-- A **life field** stored on the planet's vertices. Plants raise it around them, and it tints the ground from dust to moss. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
+- A **life field** stored on the planet's vertices. Mature plants raise it around them, and it tints the ground from dust to moss. Growing plants don't, so moss spreads a generation behind the plants, and binding the landslide means waiting for the plants on it to mature. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
 - A spatial hash on 3D positions, for neighbour queries such as crowding, pollination range and animal targeting.
 - Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes. Light is worked out per point from that point's own sun height, so one side of the planet is in day and the other in night. The sky follows the sun's height above the planet's visible edge, so the sun sets when it goes behind the planet.
 
 ## Opening
 
 - **Title screen**: the barren planet turns slowly behind the game's name. It offers Continue when there's a save for this seed, and New game, which asks again before throwing a garden away.
-- **Intro**: about twenty seconds, skippable with any key. From the planet view, the seed ship drifts across the sky and breaks apart. The robot falls out of the wreck and streaks down like a meteor, the camera dives in, and it crashes into the crater, bounces and rights itself. Captions set up the story: a seed ship far from home, something gone wrong, a dented gardening robot with a pouch of seeds, a deep crater on a barren planet, and the mission to find a way out and bring the world back to life.
+- **Intro**: about twenty seconds, skippable with any key. From the planet view, the seed ship drifts across the sky and breaks apart. The genome lab falls out of the wreck first and comes down just beyond the crater's rim with a flash and a distant thud, so the player has seen where it went. Then the robot streaks down like a meteor, the camera dives in, and it crashes into the crater, bounces and rights itself. Captions set up the story: a seed ship far from home, something gone wrong, a dented gardening robot with a pouch of seeds, a deep crater on a barren planet, and the mission to find a way out and bring the world back to life.
 - **Tutorial**: a card of hints for the first few minutes, with a button to skip it. Steps cover driving, pods, the camera, planting, the grow beam, harvesting, how to get out of the crater, the planet view and the pause menu. Once the lab is found they cover pollinating and the mission. A step only shows once it's relevant (the pod step waits for a pod, pollinating for the lab and a flower), and a step the player has already done is never shown. Progress belongs to the player, not the planet, so it's stored once rather than in each save.
 - **Pause menu**: Esc pauses the game and opens a menu with the full list of controls, so they don't need to sit on screen all the time. It also shows the current chapter's goal, and has the music and effects volumes, mute, and New game (asking again first, as on the title screen). The world stops while paused, and it saves. The music plays on, but the world's sounds fall quiet.
 
@@ -119,11 +119,12 @@ Seed → sprout → juvenile → mature → flowering → seeding, then back to 
 
 Thousands of plants that each look unique would be expensive. The trade-off:
 
-- Shape traits are rounded to a few levels each. Plants with the same rounded shape share one generated mesh, drawn as an `InstancedMesh`.
+- Shape traits are rounded to a few levels each. Plants with the same rounded shape share one generated mesh, instanced.
+- The planet is split into 40 patches, and each shape gets a batch per patch it grows in, with bounds round its plants. The renderer skips batches outside the view (and outside the shadow camera's view in the shadow pass), and each frame a batch is hidden if it's wholly behind the planet or beyond the fog. In a late game this halves the triangles drawn, at the cost of more draw calls: about 600 in the walk view and 950 in the planet view, against 410 with one batch per shape. Finer patches cull a little more but cost more draw calls in the planet view.
 - Colour, glow and growth are set per instance, so colours stay continuous even though shapes are shared.
 - Plants grow part by part. The generators emit parts in growth order, and each vertex records where its part joins its parent and the slice of growth over which it swells out. The vertex shader grows the parts from the plant's growth, and a part is carried along as its parent grows. So a plant starts as a seed, a first leaf pops out on a short shoot and rides up as the stem lengthens, and more leaves and branches follow. Growth nests three parts deep; an ancestor that has finished growing before a part starts doesn't count towards that limit. Flowers open the same way on their own clock when the plant flowers.
 - Meshes are generated lazily and cached.
-- Budget: about 4,000 plants for the first version.
+- At most 16,000 plants. A rewilded planet has about 3,000.
 
 ## Seed library
 
@@ -170,7 +171,7 @@ Coverage counts against a target of 25% of the surface, and diversity is the eff
 
 Without the readout, only coverage shows (as colour). Diversity and animals still count towards the ending without the player being able to see them. If that's confusing, either fold them into local wildness or make the ending about coverage once biomes give diversity a job.
 
-Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags. Across eight seeds it climbs out in 5–10 minutes and rewilds in 44–51. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
+Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags. Across eight seeds it climbs out in 24–33 minutes. Six seeds rewild in 152–170 minutes. The other two stall at 98% for hours with 11 species and about 7.5 effective species, because one species dominates; coverage passes 40% while they wait. Since the planet's radius doubled to 100 m, rewilding takes about three times as long as it did (44–51 minutes), and climbing out takes about four times as long, from 5–10 minutes, because the landslide is twice as long and moss now waits for plants to mature. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
@@ -200,7 +201,7 @@ All eight milestones of the first version are done: world, plants, gardening, co
 ## Ideas for later
 
 - **Biomes** across the planet with different conditions: poor soil that plants must improve, light, temperature, water. Plants get preferences, so breeding for a place matters, using the lab to see traits and predict crosses.
-- **A bigger planet, or more plants.** `MAX_PLANTS` (4,000) is a budget from the first plan, not a measured limit. Every plant is drawn every frame, the far side of the planet and the shadow pass included, because each shape's instances are spread over the whole globe. Splitting each shape's batch by region of the planet would let whole regions be skipped when they're behind the planet or out of view, and distant regions could use simpler shapes. explore-and-survive goes further, culling on the GPU and drawing distant trees as impostors, which handles about 160,000 trees.
+- **More plants.** Distant patches could use simpler shapes, which would cut the planet view's triangles. explore-and-survive goes further, culling on the GPU and drawing distant trees as impostors, which handles about 160,000 trees.
 - **Tools and upgrades**: bigger seed pouch, wider grow beam, faster treads, a soil conditioner, a pollen sprayer. Possibly found in pods.
 - **Where the animals come from**: a mystery to uncover across planets.
 - **Larger animals**: grazers that trim plants and keep monocultures down, burrowers that improve soil, and eventually something big to watch from afar.

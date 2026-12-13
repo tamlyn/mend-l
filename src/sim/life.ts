@@ -12,9 +12,12 @@ const INTERVAL = 1;
 /** life above this counts as covered */
 const ALIVE = 0.5;
 
-/** how far around itself a plant brings the ground to life, in metres */
+/**
+ * How far around itself a plant brings the ground to life, in metres. Only
+ * mature plants do, so moss spreads a generation behind the plants.
+ */
 export function lifeReach(p: Plant): number {
-  return (2 + p.height * 0.8) * (0.3 + 0.7 * p.growth);
+  return p.growth < 1 ? 0 : 2 + p.height * 0.8;
 }
 
 /**
@@ -77,7 +80,7 @@ export class LifeField {
     const changed = new Set<number>();
     for (const p of plants) {
       const reach = lifeReach(p);
-      if (this.settled.get(p) === reach) continue;
+      if (reach === 0 || this.settled.get(p) === reach) continue;
       let done = true;
       for (const i of this.near(p.dir, reach)) {
         const d = (this.dirs[i] as Vector3).distanceTo(p.dir) * this.radius;

@@ -16,6 +16,9 @@ const BLINK = 1.6;
  */
 export class LabView {
   readonly object = new Group();
+  /** where it lies once it has come down */
+  readonly restPosition = new Vector3();
+  readonly restQuaternion = new Quaternion();
   private readonly beacon: MeshStandardNodeMaterial;
   private readonly window: MeshStandardNodeMaterial;
   private t = 0;
@@ -29,6 +32,8 @@ export class LabView {
     this.object.quaternion.setFromUnitVectors(up, dir);
     const local = along.applyQuaternion(this.object.quaternion.clone().invert());
     this.object.quaternion.multiply(new Quaternion().setFromAxisAngle(up, Math.atan2(local.x, local.z)));
+    this.restPosition.copy(this.object.position);
+    this.restQuaternion.copy(this.object.quaternion);
 
     const hull = mat(HULL, 0.5);
     const trim = mat(TRIM, 0.55);
@@ -58,6 +63,13 @@ export class LabView {
     const mast = add(new CylinderGeometry(0.05, 0.07, 2.4, 4), dark, -0.6, 3.2, -1.2);
     mast.rotation.z = 0.5;
     add(new SphereGeometry(0.16, 8, 6), this.beacon, -1.15, 4.25, -1.2);
+  }
+
+  /** puts it back where it came to rest, after the intro has dropped it there */
+  settle(): void {
+    this.object.position.copy(this.restPosition);
+    this.object.quaternion.copy(this.restQuaternion);
+    this.object.visible = true;
   }
 
   /** @param found whether the robot has found it, which wakes it up */
