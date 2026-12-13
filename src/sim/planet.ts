@@ -37,6 +37,17 @@ const SLIDE_EDGE = 0.22;
 /** how far beyond the top of the landslide the lab came down */
 const LAB_OFFSET = 8;
 const LAB_RADIUS = 2.4;
+/**
+ * The lab's growing beds, in a row off one end of it, a little towards the
+ * landslide so they're in view as the robot comes up to the lab: how far
+ * back towards the landslide, how far to the side the first one is, how far
+ * apart they are and their radius, in metres.
+ */
+const BED_BACK = 2;
+const BED_SIDE = 6;
+const BED_SPACING = 2.7;
+const BED_RADIUS = 1;
+const BEDS = 3;
 /** where the robot lands, back from the centre so the landslide is ahead */
 const SPAWN_OFFSET = 4;
 
@@ -64,6 +75,8 @@ export interface Basin {
   readonly spawn: Vector3;
   /** the lab module, just beyond the top of the landslide */
   readonly lab: Obstacle;
+  /** the lab's growing beds, in a row on its far side */
+  readonly beds: Obstacle[];
 }
 
 /**
@@ -76,7 +89,7 @@ export class Planet {
   readonly radius: number;
   readonly rocks: Rock[];
   readonly basin: Basin;
-  /** rocks and the lab */
+  /** rocks, the lab and its beds */
   readonly obstacles: Obstacle[];
   private readonly seed: number;
   private readonly craters: Crater[];
@@ -95,6 +108,11 @@ export class Planet {
       floor: FLOOR,
       spawn: this.along(center, slide, -SPAWN_OFFSET),
       lab: { dir: this.along(center, slide, SLIDE_TOP + LAB_OFFSET), radius: LAB_RADIUS },
+      beds: Array.from({ length: BEDS }, (_, i) => {
+        const dir = this.along(center, slide, SLIDE_TOP + LAB_OFFSET - BED_BACK);
+        dir.addScaledVector(this.side, (BED_SIDE + i * BED_SPACING) / radius).normalize();
+        return { dir, radius: BED_RADIUS };
+      }),
     };
     this.craters = [];
     while (this.craters.length < 7) {
@@ -105,7 +123,7 @@ export class Planet {
     }
     // about one rock per 1000 m² of surface
     this.rocks = this.scatterRocks(rng, Math.round((4 * Math.PI * radius * radius) / 1000));
-    this.obstacles = [...this.rocks, this.basin.lab];
+    this.obstacles = [...this.rocks, this.basin.lab, ...this.basin.beds];
   }
 
   /** whether `dir` is in the basin, walls and landslide included */
@@ -287,6 +305,7 @@ export class Planet {
       // keep the walls, the landslide, the lab and the landing site clear
       if (this.inBasin(dir) && !this.onFloor(dir, 3)) continue;
       if (dir.distanceTo(this.basin.lab.dir) * this.radius < LAB_RADIUS + 6) continue;
+      if (this.basin.beds.some((b) => dir.distanceTo(b.dir) * this.radius < BED_RADIUS + 4)) continue;
       if (dir.distanceTo(this.basin.spawn) * this.radius < 6) continue;
       const radius = rng.range(0.4, 1.6) * (rng.chance(0.15) ? 1.8 : 1);
       if (rocks.some((r) => r.dir.distanceTo(dir) * this.radius < r.radius + radius + 1)) continue;

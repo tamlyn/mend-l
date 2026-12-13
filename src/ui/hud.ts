@@ -52,6 +52,7 @@ export class Hud {
   private readonly pollen = el('div', 'pollen');
   private readonly goal = el('div', 'goal');
   private readonly card = el('div', 'card');
+  private readonly bottom = el('div', 'bottom');
   private hotbarKey = '';
   private scanKey = '';
   private pollenKey = '';
@@ -59,7 +60,7 @@ export class Hud {
   constructor(root: HTMLElement) {
     this.energy.append(el('span', 'label', 'Energy'), el('div', 'track'));
     this.energy.lastElementChild?.append(this.energyFill);
-    const bottom = el('div', 'bottom');
+    const bottom = this.bottom;
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
     this.play.append(this.markers, bottom, this.scan, this.toasts, this.goal, this.card, this.tutorial);
@@ -74,6 +75,11 @@ export class Hud {
   /** shows or hides everything used while playing, as opposed to the intro's captions */
   set playing(on: boolean) {
     this.play.hidden = !on;
+  }
+
+  /** hides the hotbar and what's under the pointer, while a screen down the side has the player's attention */
+  set docked(on: boolean) {
+    this.bottom.hidden = on;
   }
 
   /** a line of story text for the intro; null hides it */

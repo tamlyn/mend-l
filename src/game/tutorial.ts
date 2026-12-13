@@ -98,7 +98,7 @@ const STEPS: Step[] = [
   },
   {
     id: 'cross',
-    text: 'Take the pollen back to the lab and click the lab to open it. Its growth chamber crosses a seed with the pollen, and the hybrid seeds go straight into your pouch.',
+    text: 'Take the pollen back to the lab and click the lab to open it. Plant a seed on one of its beds with the pollen, and the grow ray will have a head of hybrid seeds ready in seconds.',
     ready: (w) => w.chapter > 1 && w.carrying,
     done: (w) => w.tally.crossed > 0,
   },

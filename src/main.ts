@@ -10,6 +10,7 @@ import { forceWild, forcedWildness } from './render/world';
 import { LifeMap } from './render/lifeMap';
 import { WreckView } from './render/wreckView';
 import { LabView } from './render/labView';
+import { ChamberView } from './render/chamberView';
 import { Post } from './render/post';
 import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
@@ -98,6 +99,7 @@ async function boot(): Promise<void> {
   const lifeMap = new LifeMap(life);
   const wreckView = new WreckView(eco.wreck);
   const labView = new LabView(planet);
+  const chamberView = new ChamberView(planet);
   const faunaView = new FaunaView(planet);
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
@@ -116,6 +118,7 @@ async function boot(): Promise<void> {
     faunaView.object,
     wreckView.object,
     labView.object,
+    chamberView.object,
   );
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
@@ -197,6 +200,7 @@ async function boot(): Promise<void> {
     faunaView.sync(fauna, worldDt * speed);
     podView.sync(pods, worldDt * speed);
     labView.sync(worldDt, eco.chapter > 1);
+    chamberView.sync(eco.lab, eco.chapter > 1, worldDt);
     // the intro draws the wreck itself; on the title screen of a new game the ship is still whole
     if (mode === 'play' || saved) wreckView.sync(session.played + INTRO_AFTER_BREAKUP);
     else if (mode === 'title') wreckView.sync(titleTime - 600);

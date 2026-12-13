@@ -1,5 +1,6 @@
 import type { Ecosystem } from '../sim/ecosystem';
 import { CROSS_RANGE, encodeGenome, type Genome } from '../sim/genome';
+import { CHAMBER_TIME, type Experiment } from '../sim/lab';
 import type { Seed } from '../sim/library';
 import { el } from './dom';
 import { SHOWN_TRAITS, leafColor, petalColor } from './traits';
@@ -7,8 +8,10 @@ import { SHOWN_TRAITS, leafColor, petalColor } from './traits';
 /** what the robot brings to the bench */
 export interface Bench {
   readonly pollen: readonly Seed[];
-  /** crosses a seed from the library with pollen from the canister; returns the new seeds */
-  cross(seed: Seed, pollen: Seed): Seed[];
+  /** plants a seed from the library on a bed, to be dusted with pollen from the canister */
+  cross(seed: Seed, pollen: Seed): boolean;
+  /** takes a ripe bed's seeds */
+  collect(bed: number): Seed[];
 }
 
 interface Row {
@@ -19,25 +22,27 @@ interface Row {
 }
 
 /**
- * The genome lab's screen. At the lab it's a bench for crossing a seed with
- * pollen, showing what the cross can make before it's made. Anywhere else
- * it's just the genome bank, every genome the robot has scanned, for
- * comparing plants.
+ * The genome lab's screen, down the side so the beds stay in view. It shows
+ * what's growing on the beds. At the lab it's also a bench for planting a
+ * seed on a bed with pollen, showing what the cross can make first.
+ * Anywhere else it shows the genome bank, every genome the robot has
+ * scanned, for comparing plants.
  */
 export class LabPanel {
   private readonly screen = el('div', 'lab-screen');
-  private readonly panel = el('div', 'panel');
+  private readonly beds = el('div', 'beds');
   private atBench = false;
   private seed: Seed | null = null;
   private pollen: Seed | null = null;
-  private result: string | null = null;
+  private message: string | null = null;
+  /** what the beds showed when they were last drawn, so they're redrawn only when that changes */
+  private shown: (Experiment | 'ripe' | null)[] = [];
 
   constructor(
     private readonly eco: Ecosystem,
     private readonly bench: Bench,
     private readonly onClose: () => void,
   ) {
-    this.screen.append(this.panel);
     this.screen.hidden = true;
     document.body.append(this.screen);
   }
@@ -46,10 +51,10 @@ export class LabPanel {
     return !this.screen.hidden;
   }
 
-  /** @param atBench whether the robot is at the lab, so it can cross plants */
+  /** @param atBench whether the robot is at the lab, so it can use the beds */
   open(atBench: boolean): void {
     this.atBench = atBench;
-    this.result = null;
+    this.message = null;
     this.render();
     this.screen.hidden = false;
   }
@@ -59,38 +64,78 @@ export class LabPanel {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
+  /** call each frame while open, to keep up with the beds */
+  update(): void {
+    const now = this.eco.lab.beds.map((e) => (e?.harvest ? 'ripe' : e));
+    if (now.some((e, i) => e !== this.shown[i])) this.renderBeds();
+    for (const [i, e] of this.eco.lab.beds.entries()) {
+      const fill = this.beds.children[i]?.querySelector<HTMLElement>('.progress .fill');
+      if (e && fill) fill.style.width = `${Math.min(1, e.time / CHAMBER_TIME) * 100}%`;
+    }
+  }
+
   private render(): void {
     const close = el('button', '', 'Close');
     close.addEventListener('click', () => this.onClose());
     const head = el('div', 'head');
     head.append(el('h2', '', 'Genome lab'), close);
-    this.panel.replaceChildren(head, ...(this.atBench ? this.renderBench() : [el('p', 'note', 'Bring seeds and pollen to the lab to cross them.')]), ...this.renderBank());
+    this.renderBeds();
+    const panel = el('div', 'panel');
+    panel.append(head, section('Beds', this.beds));
+    if (this.atBench) panel.append(...this.renderBench());
+    else panel.append(el('p', 'note', 'Bring seeds and pollen to the lab to cross them.'));
+    panel.append(...this.renderBank());
+    this.screen.replaceChildren(panel);
+  }
+
+  private renderBeds(): void {
+    const { beds } = this.eco.lab;
+    this.shown = beds.map((e) => (e?.harvest ? 'ripe' : e));
+    this.beds.replaceChildren(
+      ...beds.map((e, i) => {
+        const row = el('div', 'bed');
+        if (!e) {
+          row.append(el('span', 'swatches'), el('span', 'note', 'Empty'));
+          return row;
+        }
+        const name = el('span', 'name', this.nameOf(e.seed.species));
+        name.append(el('small', '', `dusted with ${this.nameOf(e.pollen.species)}`));
+        row.append(swatches(e.seed.genome), name);
+        if (e.harvest) {
+          const collect = el('button', 'primary', `Collect ${e.harvest.length} seed${e.harvest.length === 1 ? '' : 's'}`);
+          collect.disabled = !this.atBench;
+          collect.title = this.atBench ? '' : 'Collect them at the lab';
+          collect.addEventListener('click', () => this.collect(i, e));
+          row.append(collect);
+        } else {
+          const progress = el('span', 'progress');
+          progress.append(el('span', 'fill'));
+          row.append(progress);
+        }
+        return row;
+      }),
+    );
   }
 
   private renderBench(): HTMLElement[] {
     const seeds = this.seedRows();
-    const pollen = this.bench.pollen.map((p) => ({ seed: p, selected: p === this.pollen, pick: () => this.pick(null, p) }));
     if (this.pollen && !this.bench.pollen.includes(this.pollen)) this.pollen = null;
-
-    const columns = el('div', 'columns');
-    columns.append(
-      section('Seed parent', seeds.length ? table(seeds, this.label, true) : el('p', 'note', 'No seeds. Harvest some, or wait for a pod.')),
-      section('Pollen parent', pollen.length ? table(pollen, this.label) : el('p', 'note', 'The canister is empty. Click flowers out in the garden to collect their pollen.')),
-    );
+    const pollen = this.bench.pollen.map((p) => ({ seed: p, selected: p === this.pollen, pick: () => this.pick(null, p) }));
 
     const out: HTMLElement[] = [
-      el('p', 'intro', 'The growth chamber grows a seed and dusts it with pollen. The hybrids take their body plan from the seed parent, and land somewhere between the two parents in everything else.'),
-      columns,
+      el('p', 'intro', "Plant a seed on a bed and its flowers are dusted with the pollen you pick. The lab's grow ray has it in seed within seconds. The hybrids take their body plan from the seed parent, and land somewhere between the two parents in everything else."),
+      section('Seed parent', seeds.length ? table(seeds, this.label, true) : el('p', 'note', 'No seeds. Harvest some, or wait for a pod.')),
+      section('Pollen parent', pollen.length ? table(pollen, this.label) : el('p', 'note', 'The canister is empty. Click flowers out in the garden to collect their pollen.')),
     ];
     const { seed, pollen: p } = this;
     if (seed && p) out.push(section('What the cross can make', preview(seed, p, this.label)));
     const problem = !seed || !p ? 'Pick a seed and a pollen to see what crossing them can make.' : this.eco.lab.uncrossable(seed.genome, p.genome);
-    const cross = el('button', 'primary', 'Cross');
-    cross.disabled = problem !== null;
-    cross.addEventListener('click', () => this.cross());
+    const plant = el('button', 'primary', 'Plant on a bed');
+    plant.disabled = problem !== null;
+    plant.addEventListener('click', () => this.cross());
     const footer = el('div', 'footer');
-    const message = this.result ?? problem ?? 'Ready to cross. The seed and the pollen get used up.';
-    footer.append(el('p', this.result ? 'result' : problem && seed && p ? 'note problem' : 'note', message), cross);
+    const text = this.message ?? problem ?? 'Ready. The seed and the pollen get used up.';
+    footer.append(el('p', this.message ? 'result' : problem && seed && p ? 'note problem' : 'note', text), plant);
     out.push(footer);
     return out;
   }
@@ -123,23 +168,28 @@ export class LabPanel {
   private pick(seed: Seed | null, pollen: Seed | null): void {
     if (seed) this.seed = seed;
     if (pollen) this.pollen = pollen;
-    this.result = null;
+    this.message = null;
     this.render();
   }
 
   private cross(): void {
     const { seed, pollen } = this;
-    if (!seed || !pollen) return;
-    const known = this.eco.taxonomy.species.length;
-    const out = this.bench.cross(seed, pollen);
-    const counts = new Map<number, number>();
-    for (const s of out) counts.set(s.species, (counts.get(s.species) ?? 0) + 1);
-    const parts = [...counts].map(([id, n]) => {
-      const s = this.eco.taxonomy.species[id];
-      return `${n} ${s?.name}${id >= known ? ' (new)' : ''}`;
-    });
-    this.result = out.length ? `Grew ${out.length} seed${out.length === 1 ? '' : 's'}: ${parts.join(', ')}` : 'The cross failed';
+    if (!seed || !pollen || !this.bench.cross(seed, pollen)) return;
+    this.message = `Planted ${this.nameOf(seed.species)}, to be dusted with ${this.nameOf(pollen.species)}`;
     this.pollen = null;
+    this.render();
+  }
+
+  private collect(bed: number, e: Experiment): void {
+    const seeds = this.bench.collect(bed);
+    const counts = new Map<number, number>();
+    for (const s of seeds) counts.set(s.species, (counts.get(s.species) ?? 0) + 1);
+    const parts = [...counts].map(([id, n]) => {
+      const parents = this.eco.taxonomy.species[id]?.parents;
+      const bred = parents?.[0] === e.seed.species && parents[1] === e.pollen.species;
+      return `${n} ${this.nameOf(id)}${bred ? ' (new)' : ''}`;
+    });
+    this.message = `Collected ${parts.join(', ')}`;
     this.render();
   }
 

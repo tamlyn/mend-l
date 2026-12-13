@@ -11,7 +11,8 @@
  * landslide, only ever going as far up as the treads can climb. Once out, it
  * fetches pods, plants seeds where the garden is thinnest (rarest species
  * first), harvests seed heads, and takes pollen from a flower back to the lab
- * to cross it with a seed of another species. --idle plants the starter seeds on the basin floor and then leaves
+ * to grow a seed of another species with it, collecting whatever has ripened
+ * on the lab's beds while it's there. --idle plants the starter seeds on the basin floor and then leaves
  * the planet alone. --save writes the end state as a game save, which
  * `tools/shoot.ts --load` can open in the browser.
  */
@@ -179,6 +180,7 @@ function crossOne(): boolean {
     if (!species) continue;
     walkTo(flower.dir);
     walkTo(planet.basin.lab.dir);
+    eco.lab.beds.forEach((_, i) => eco.lab.collect(i));
     eco.lab.cross({ species: species.id, genome: library.peek(species.id)! }, pollen);
     return true;
   }

@@ -522,13 +522,11 @@
       }
       .lab-screen {
         position: fixed;
-        inset: 0;
+        top: 16px;
+        right: 16px;
+        bottom: 16px;
         display: flex;
-        align-items: center;
-        justify-content: center;
         color: #f0e6f6;
-        background: #0a061499;
-        backdrop-filter: blur(3px);
         animation: fade-in 0.2s ease-out;
         font-size: 13px;
       }
@@ -536,8 +534,7 @@
         display: none;
       }
       .lab-screen .panel {
-        width: min(980px, calc(100vw - 64px));
-        max-height: calc(100vh - 64px);
+        width: 560px;
         overflow-y: auto;
         padding: 22px 28px;
         border-radius: 18px;
@@ -599,10 +596,33 @@
         opacity: 0.35;
         cursor: default;
       }
-      .lab-screen .columns {
+      .lab-screen .bed {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
+        grid-template-columns: 28px minmax(0, 1fr) 150px;
+        align-items: center;
+        gap: 6px;
+        min-height: 38px;
+        padding: 0 6px;
+      }
+      .lab-screen .bed .name small {
+        display: block;
+        font-size: 10px;
+        opacity: 0.6;
+      }
+      .lab-screen .bed button {
+        padding: 5px 10px;
+      }
+      .lab-screen .progress {
+        position: relative;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff26;
+        overflow: hidden;
+      }
+      .lab-screen .progress .fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: linear-gradient(90deg, #6ee8e0, #9ffcff);
       }
       .lab-screen .footer {
         display: flex;

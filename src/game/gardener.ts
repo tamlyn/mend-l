@@ -107,13 +107,29 @@ export class Gardener {
     return this.eco.chapter >= 2;
   }
 
-  /** crosses a seed with pollen from the canister in the lab, using both up */
-  cross(seed: Seed, pollen: Seed): Seed[] {
-    const out = this.eco.lab.cross(seed, pollen);
-    if (out.length === 0) return out;
+  /** plants a seed on one of the lab's beds to be dusted with pollen from the canister, using both up */
+  cross(seed: Seed, pollen: Seed): boolean {
+    if (!this.eco.lab.cross(seed, pollen)) return false;
     this.pollen.splice(this.pollen.indexOf(pollen), 1);
     this.tally.crossed++;
-    return out;
+    return true;
+  }
+
+  /** takes a ripe bed's hybrid seeds */
+  collect(bed: number): Seed[] {
+    const seeds = this.eco.lab.collect(bed);
+    if (seeds.length) this.tally.harvested++;
+    return seeds;
+  }
+
+  /** stops pointing at anything, while the player's attention is on a screen */
+  idle(): void {
+    this.scanning = null;
+    this.cursor.hide();
+    this.beam.hide();
+    this.robot.lookTarget = null;
+    this.hud.setHint(null);
+    this.hud.setScan(null);
   }
 
   /** burns energy for the rocket boosters; false when there's none left */

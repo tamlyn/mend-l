@@ -9,9 +9,9 @@ This plan covers the first version: one planet in two chapters, playable start t
 The seed ship's cargo is scattered: some of it in orbit as a spreading ring of debris that keeps dropping cargo pods, and one big piece, the genome lab, which fell with the robot and came down on the crater's rim. There's no need to explain why the robot gardens. It's a gardening robot. Why the planet died, and where the animals come from, is a mystery to leave for later.
 
 1. **The crater.** The robot lands in a deep basin with walls too steep to climb. One side has collapsed into a landslide of loose rubble, gentler than the walls but too loose for the treads. Roots bind loose ground, so the goal is to plant your way up the landslide. There are no score targets in this chapter. Pods land inside the crater and bring only one new species, so the player learns planting, the grow beam, harvesting and pods with little to juggle. Moths can still arrive and cross plants, which hints at what crossing does before the player can do it themselves.
-2. **The planet.** At the top of the landslide, just over the rim where the player can't miss it, is the ship's genome lab. Finding it gives the robot a scanner for reading plants' genomes, and the lab's growth chamber crosses seeds with pollen the robot brings back. From here the goal is to rewild the whole planet. Pods land anywhere and bring the rest of the catalogue.
+2. **The planet.** At the top of the landslide, just over the rim where the player can't miss it, is the ship's genome lab. Finding it gives the robot a scanner for reading plants' genomes, and the lab's beds grow seeds in seconds, dusted with pollen the robot brings back. From here the goal is to rewild the whole planet. Pods land anywhere and bring the rest of the catalogue.
 
-Where this is heading: parts of the planet will have difficult growing conditions (dry, hot, shady, frosty, high with thin air, and stranger alien ones), and covering them means finding plants with the traits you want and combining them in the lab. Until those conditions exist, the scanner and the lab are the tools for it, and breeding is free-form.
+Where this is heading: parts of the planet will have difficult growing conditions (dry, hot, shady, frosty, high with thin air, and stranger alien ones), and covering them means finding plants with the traits you want and combining them in the lab. Until those conditions exist, the scanner and the lab are the tools for it, and breeding is free-form. The proposal is in `docs/breeding.md`.
 
 ## Pillars
 
@@ -90,11 +90,12 @@ Every action works on what's under the cursor, within reach of the robot. When t
 
 ### The lab
 
-Click the lab when the robot is beside it to open its screen, or press G anywhere for the genome bank alone. The world stops while it's open.
+Click the lab when the robot is beside it to open its screen, or press G anywhere. The screen sits down the right-hand side. While it's open the player's controls and the hotbar are put away, but the world carries on, so the beds can be watched growing.
 
-- **The bench** pairs a seed parent, any seed in the library, with a pollen parent from the canister. Identical seeds, such as a pod's, share a row. Both are listed with their traits, because the lab sequences whatever is brought to it.
-- **The preview** shows both parents and, for each trait, the range the hybrids can land in. Pairs too different to cross say so.
-- **Crossing** uses up the seed and the pollen, and puts the seed's full head of hybrid seeds (as many as it would set in the field) straight into the library, sorted into species. A species founded by a cross records its parents, which the lab shows under its name.
+- **The beds**: three raised beds in a row off the end of the lab nearest the landslide, set out when the lab is found. Rocks keep clear of them, and nothing else grows on them.
+- **The bench** (at the lab) pairs a seed parent, any seed in the library, with a pollen parent from the canister. Identical seeds, such as a pod's, share a row. Both are listed with their traits, because the lab sequences whatever is brought to it.
+- **The preview** shows both parents and, for each trait, the range the hybrids can land in. Pairs too different to cross say so, and so does a full set of beds.
+- **Planting on a bed** uses up the seed and the pollen. The lab's grow ray, which has power to spare, beams into the plant and takes it from seed to seed head in 15 seconds: it grows for 9, flowers for 3 (dusted with the chosen pollen) and then sets seed. A toast says when a head is ripe. The seeds wait on the bed until they're collected from the screen at the lab, and then go into the library, sorted into species: as many as the plant would set in the field. A species founded by a cross records its parents, which the lab shows under its name. Meanwhile the player can browse, and set up crosses on the other beds.
 - **The genome bank** lists every scanned genome, a row each, so plants can be compared trait by trait.
 - The screen teaches itself: it explains the chamber, and says what's missing when there's no pollen, no seed or no pair picked.
 
@@ -182,7 +183,7 @@ Coverage counts against a target of 25% of the surface, and diversity is the eff
 
 Without the readout, only coverage shows (as colour). Diversity and animals still count towards the ending without the player being able to see them. If that's confusing, either fold them into local wildness or make the ending about coverage once biomes give diversity a job.
 
-Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags, and to cross plants it collects pollen from a flower and drives it back to the lab. Across eight seeds it climbs out in 11–17 minutes and rewilds in 162–186 minutes. (When it crossed flowers in the field, six seeds rewilded in 152–170 minutes and the other two stalled at 98% for hours because one species dominated.) Since the planet's radius doubled to 100 m, rewilding takes about three times as long as it did (44–51 minutes). Climbing out took 5–10 minutes before moss waited for plants to mature. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
+Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags, and to cross plants it collects pollen from a flower and drives it back to the lab. It collects whatever has ripened on the lab's beds each time it's there. Across eight seeds it climbs out in 11–17 minutes and rewilds in 153–178 minutes. (When it crossed flowers in the field, six seeds rewilded in 152–170 minutes and the other two stalled at 98% for hours because one species dominated.) Since the planet's radius doubled to 100 m, rewilding takes about three times as long as it did (44–51 minutes). Climbing out took 5–10 minutes before moss waited for plants to mature. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
@@ -196,7 +197,7 @@ Everything is synthesised with Web Audio, with no samples, in keeping with the p
 
 ## Save
 
-localStorage, versioned, one save per seed. Saves genomes, plants (position, genome, age, stage), the life field, library, the genome bank, the pollen in the canister, energy, time of day, pods, the chapter, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
+localStorage, versioned, one save per seed. Saves genomes, plants (position, genome, age, stage), the life field, library, the genome bank, what's growing on the lab's beds, the pollen in the canister, energy, time of day, pods, the chapter, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
 
 ## Milestones
 
@@ -205,12 +206,12 @@ All eight milestones of the first version are done: world, plants, gardening, co
 ## Feedback to address
 
 - **Seeds should appear and ripen one by one**, not all at once, and you should see them fall, blown or tumbled by the wind. Plant parts already carry their own growth timing in the mesh, and flowers open on a separate per-instance clock, so seed heads could ripen the same way.
-- **The lab is a long drive from most of the planet.** Every cross means a trip back to the crater's rim, up to half way round the planet. The four-pollen canister makes trips worthwhile, but if it drags, pods could later bring a portable chamber, or crossing could take time in the chamber so a trip sets several crosses going.
+- **The lab is a long drive from most of the planet.** Every cross means a trip back to the crater's rim, up to half way round the planet. The four-pollen canister and three beds make trips worthwhile, but if it drags, pods could later bring a portable bed.
 - **The robot drives through plants.** It feels wrong, but solid plants can trap the robot in dense planting, since hand planting packs plants closer than the robot is wide. Options: collide only with the stems of plants taller than the robot, or have plants bend and spring back as it pushes through.
 
 ## Ideas for later
 
-- **Growing conditions** across the planet (dry, hot, shady, frosty, high with thin air, poor soil, alien ones), with traits that suit each, so breeding for a place matters. This is the next step for the lab; see the second chapter.
+- **Growing conditions** across the planet (dry, hot, shady, frosty, high with thin air, poor soil, alien ones), with traits that suit each, so breeding for a place matters. This is the next step for the lab; see `docs/breeding.md`.
 - **More plants.** Distant patches could use simpler shapes, which would cut the planet view's triangles. explore-and-survive goes further, culling on the GPU and drawing distant trees as impostors, which handles about 160,000 trees.
 - **Tools and upgrades**: bigger seed pouch, wider grow beam, faster treads, a soil conditioner, a pollen sprayer. Possibly found in pods.
 - **Where the animals come from**: a mystery to uncover across planets.

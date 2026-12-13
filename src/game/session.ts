@@ -58,7 +58,10 @@ export interface SessionParts {
 export class Session {
   /** seconds of game time played, over every session on this save */
   played: number;
-  /** the screen over the world, which stops it */
+  /**
+   * The screen over the world. The pause menu stops the world; the lab's
+   * screen only takes the controls, so the beds grow while it's open.
+   */
   private modal: 'menu' | 'lab' | null = null;
   private won: boolean;
   private started = false;
@@ -118,7 +121,7 @@ export class Session {
   }
 
   get paused(): boolean {
-    return this.modal !== null;
+    return this.modal === 'menu';
   }
 
   toggleMute(): void {
@@ -140,13 +143,14 @@ export class Session {
     if (input.pressed('Escape')) this.setModal(this.modal ? null : 'menu');
     else if (input.pressed('KeyG') && this.modal !== 'menu' && this.parts.eco.chapter > 1) this.setModal(this.modal ? null : 'lab');
     const turn = this.paused ? 0 : this.play(dt);
+    if (this.modal === 'lab') this.lab.update();
     hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null);
     return turn;
   }
 
   /** zoom steps the camera should take this frame */
   get zoomSteps(): number {
-    return this.started && !this.paused ? this.parts.input.wheelSteps : 0;
+    return this.started && this.modal === null ? this.parts.input.wheelSteps : 0;
   }
 
   celebrate(): void {
@@ -162,27 +166,30 @@ export class Session {
 
   private play(dt: number): number {
     const { input, rig, robot, gardener, eco, hud, speed } = this.parts;
-    if (input.pressed('Tab')) {
+    const controls = this.modal === null;
+    if (controls && input.pressed('Tab')) {
       rig.setLevel(rig.levelName === 'planet' ? 'walk' : 'planet');
       this.surveyed ||= rig.levelName === 'planet';
     }
     let turn = 0;
-    if (input.held('KeyQ')) turn += 1;
-    if (input.held('KeyE')) turn -= 1;
-    rig.rotate(-input.drag * 0.005);
-    this.looked ||= turn !== 0 || input.drag !== 0 || input.wheelSteps !== 0;
-
     let throttle = 0;
     let steer = 0;
-    if (input.held('KeyW') || input.held('ArrowUp')) throttle += 1;
-    if (input.held('KeyS') || input.held('ArrowDown')) throttle -= 1;
-    if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
-    if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
+    if (controls) {
+      if (input.held('KeyQ')) turn += 1;
+      if (input.held('KeyE')) turn -= 1;
+      rig.rotate(-input.drag * 0.005);
+      this.looked ||= turn !== 0 || input.drag !== 0 || input.wheelSteps !== 0;
+      if (input.held('KeyW') || input.held('ArrowUp')) throttle += 1;
+      if (input.held('KeyS') || input.held('ArrowDown')) throttle -= 1;
+      if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
+      if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
+    }
     const boosting = throttle > 0 && (input.held('ShiftLeft') || input.held('ShiftRight')) && gardener.boost(dt);
     robot.update(dt, throttle, steer, boosting);
     this.driven += this.lastPosition.distanceTo(robot.position);
     this.lastPosition.copy(robot.position);
-    gardener.update(dt, input);
+    if (controls) gardener.update(dt, input);
+    else gardener.idle();
     for (const event of eco.update(dt * speed, robot.dir)) {
       switch (event) {
         case 'moths':
@@ -194,6 +201,9 @@ export class Session {
         case 'lab':
           this.labFound();
           this.save();
+          break;
+        case 'ripe':
+          hud.toast('Hybrid seeds are ripe in the lab');
           break;
         default:
           event satisfies never;
@@ -264,7 +274,8 @@ export class Session {
     if (this.modal === 'menu') this.menu.close();
     if (this.modal === 'lab') this.lab.close();
     this.modal = modal;
-    this.parts.sound.pause(modal !== null);
+    this.parts.sound.pause(modal === 'menu');
+    this.parts.hud.docked = modal === 'lab';
     if (modal === 'menu') {
       this.menuOpened = true;
       this.menu.open(this.goal());
@@ -286,7 +297,7 @@ export class Session {
       'Found',
       'The genome lab',
       [
-        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants' genomes, and its growth chamber can cross a seed with pollen you bring back.",
+        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants' genomes, and its beds can grow a seed in seconds and dust it with pollen you bring back.",
         'Beyond the crater, the whole planet is waiting.',
       ],
       [{ text: 'Carry on', primary: true }],
