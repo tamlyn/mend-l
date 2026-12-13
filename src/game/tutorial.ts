@@ -15,7 +15,10 @@ export interface TutorialWorld {
   podDown: boolean;
   chapter: Chapter;
   flowering: boolean;
+  /** whether there's pollen in the canister */
+  carrying: boolean;
   menuOpened: boolean;
+  labOpened: boolean;
 }
 
 interface Step {
@@ -82,10 +85,28 @@ const STEPS: Step[] = [
     done: (w, shown) => w.menuOpened || shown > 12,
   },
   {
-    id: 'pollinate',
-    text: 'With the lab you can cross plants by hand. Click a flower to collect its pollen, then click another to dust it. Cross two species and the seeds will be a new hybrid.',
+    id: 'scan',
+    text: 'The lab has given you a scanner. Point at a plant and hold {F} to read its genome. Until then, all you know about a plant is its name.',
+    ready: (w) => w.chapter > 1,
+    done: (w) => w.tally.scanned > 0,
+  },
+  {
+    id: 'gather',
+    text: 'Click a flower to collect its pollen. The canister holds four kinds at once, so pick the plants whose traits you want to pass on.',
     ready: (w) => w.chapter > 1 && w.flowering,
-    done: (w) => w.tally.dusted > 0,
+    done: (w) => w.tally.gathered > 0,
+  },
+  {
+    id: 'cross',
+    text: 'Take the pollen back to the lab and click the lab to open it. Its growth chamber crosses a seed with the pollen, and the hybrid seeds go straight into your pouch.',
+    ready: (w) => w.chapter > 1 && w.carrying,
+    done: (w) => w.tally.crossed > 0,
+  },
+  {
+    id: 'bank',
+    text: 'Press {G} anywhere to look through the genome bank and compare every plant you\'ve scanned.',
+    ready: (w) => w.chapter > 1 && w.tally.scanned > 0,
+    done: (w, shown) => w.labOpened || shown > 15,
   },
   {
     id: 'mission',

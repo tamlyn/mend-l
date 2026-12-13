@@ -3,11 +3,12 @@ import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
 import { Fauna, type FaunaSave } from './fauna';
 import { Garden, type PlantSave } from './garden';
+import { Lab, type BankSave } from './lab';
 import { SeedLibrary } from './library';
 import { LifeField } from './life';
 import { Planet } from './planet';
 import { Pods, type PodsSave, type Payload } from './pods';
-import { Taxonomy, type Species } from './species';
+import { Taxonomy, type Species, type SpeciesSave } from './species';
 import { wildness, type Wildness } from './wildness';
 import { Wreck } from './wreck';
 
@@ -16,7 +17,7 @@ export type Event = 'moths' | 'hopper' | 'lab';
 
 /**
  * 1 while the robot is stuck in the basin, and 2 once it has climbed out and
- * found the lab, which lets it cross plants by hand.
+ * found the lab, which lets it scan genomes and cross plants.
  */
 export type Chapter = 1 | 2;
 
@@ -24,9 +25,11 @@ export type Chapter = 1 | 2;
 const LAB_REACH = 3;
 
 export interface EcosystemSave {
-  species: { name: string; genome: number[] }[];
+  species: SpeciesSave[];
   plants: PlantSave[];
   library: [species: number, genomes: number[][]][];
+  /** the lab's scanned genomes */
+  bank: BankSave;
   /** the life field's samples as base64 float32s */
   life: string;
   fauna: FaunaSave;
@@ -43,6 +46,7 @@ export class Ecosystem {
   readonly taxonomy = new Taxonomy();
   readonly garden: Garden;
   readonly library: SeedLibrary;
+  readonly lab: Lab;
   readonly life: LifeField;
   readonly fauna: Fauna;
   readonly pods: Pods;
@@ -59,6 +63,7 @@ export class Ecosystem {
     this.planet = new Planet(seed);
     this.garden = new Garden(this.planet, new Rng(seed ^ 0x9a4d), this.taxonomy);
     this.library = new SeedLibrary(this.taxonomy);
+    this.lab = new Lab(this.taxonomy, this.library, new Rng(seed ^ 0x1ab5));
     this.life = new LifeField(this.planet);
     this.fauna = new Fauna(this.planet, this.garden, new Rng(seed ^ 0xfa07));
     this.wreck = new Wreck(this.planet);
@@ -95,6 +100,7 @@ export class Ecosystem {
       species: this.taxonomy.save(),
       plants: this.garden.save(),
       library: this.library.save(),
+      bank: this.lab.save(),
       life: toBase64(new Uint8Array(this.life.life.buffer)),
       fauna: this.fauna.save(),
       pods: this.pods.save(),
@@ -106,6 +112,7 @@ export class Ecosystem {
     this.taxonomy.load(saved.species);
     this.garden.load(saved.plants);
     this.library.load(saved.library);
+    this.lab.load(saved.bank);
     this.life.load(new Float32Array(fromBase64(saved.life).buffer));
     this.fauna.load(saved.fauna);
     this.pods.load(saved.pods);

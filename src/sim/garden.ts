@@ -76,6 +76,16 @@ export function timings(g: Genome): { mature: number; rest: number; flower: numb
   return { mature: 70 + slow * 200, rest: 22 + slow * 45, flower: 40, seed: 30 };
 }
 
+/** how many seeds a plant sets each time it flowers */
+export function seedsPerHead(g: Genome): number {
+  return 1 + Math.round(g.seedCount * 4);
+}
+
+/** a seed of seed parent `a` fertilised with pollen parent `b` */
+export function hybrid(a: Genome, b: Genome, rng: Rng): Genome {
+  return mutate(crossover(a, b, rng), rng, MUTATION);
+}
+
 export function spreadRadius(g: Genome): number {
   return 2 + g.spread * 6;
 }
@@ -240,7 +250,7 @@ export class Garden {
       if (p.phase === 'resting' && p.phaseTime > t.rest) this.enter(p, 'flowering');
       else if (p.phase === 'flowering' && p.phaseTime > t.flower) {
         this.enter(p, 'seeding');
-        p.seeds = 1 + Math.round(p.genome.seedCount * 4);
+        p.seeds = seedsPerHead(p.genome);
         p.dropTimer = this.dropInterval(p);
       } else if (p.phase === 'seeding') {
         p.dropTimer -= step;
@@ -309,7 +319,7 @@ export class Garden {
   private offspring(p: Plant): Seed {
     let genome: Genome;
     if (p.pollen) {
-      genome = mutate(crossover(p.genome, p.pollen, this.rng), this.rng, MUTATION);
+      genome = hybrid(p.genome, p.pollen, this.rng);
     } else {
       const leader = this.taxonomy.species[p.species]?.genome ?? p.genome;
       genome = mutate(blend(p.genome, leader, STABILISING), this.rng, MUTATION);

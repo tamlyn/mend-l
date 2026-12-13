@@ -10,8 +10,8 @@
  * fetches landed pods, harvests seed heads and plants its way up the
  * landslide, only ever going as far up as the treads can climb. Once out, it
  * fetches pods, plants seeds where the garden is thinnest (rarest species
- * first), harvests seed heads, and crosses compatible flowers of different
- * species. --idle plants the starter seeds on the basin floor and then leaves
+ * first), harvests seed heads, and takes pollen from a flower back to the lab
+ * to cross it with a seed of another species. --idle plants the starter seeds on the basin floor and then leaves
  * the planet alone. --save writes the end state as a game save, which
  * `tools/shoot.ts --load` can open in the browser.
  */
@@ -171,17 +171,15 @@ function harvestOne(): boolean {
 }
 
 function crossOne(): boolean {
-  const flowers = garden.plants.filter((p) => p.phase === 'flowering' && !p.pollen);
+  const flowers = garden.plants.filter((p) => p.phase === 'flowering');
   for (let i = 0; i < 10 && flowers.length; i++) {
-    const a = rng.pick(flowers);
-    let b: Plant | null = null;
-    for (const o of garden.near(a.position, 15)) {
-      if (o.phase === 'flowering' && o.species !== a.species && compatible(a.genome, o.genome)) b = o;
-    }
-    if (!b) continue;
-    walkTo(b.dir);
-    walkTo(a.dir);
-    garden.pollinate(a, b.genome);
+    const flower = rng.pick(flowers);
+    const pollen = { species: flower.species, genome: flower.genome };
+    const species = library.stocked.find((s) => s.id !== flower.species && compatible(library.peek(s.id)!, flower.genome));
+    if (!species) continue;
+    walkTo(flower.dir);
+    walkTo(planet.basin.lab.dir);
+    eco.lab.cross({ species: species.id, genome: library.peek(species.id)! }, pollen);
     return true;
   }
   return false;
@@ -259,7 +257,7 @@ for (const [id, n] of [...census()].sort((a, b) => b[1] - a[1])) {
 
 if (saveTo) {
   const heading = tangentOf(bot, new Vector3());
-  const save: GameSave = { version: SAVE_VERSION, played: elapsed, won: false, energy: 1, timeOfDay: 0.4, robot: { dir: bot.toArray(), heading: heading.toArray() }, eco: eco.save() };
+  const save: GameSave = { version: SAVE_VERSION, played: elapsed, won: false, energy: 1, pollen: [], timeOfDay: 0.4, robot: { dir: bot.toArray(), heading: heading.toArray() }, eco: eco.save() };
   writeFileSync(saveTo, JSON.stringify(save));
   console.log(`saved to ${saveTo}`);
 }

@@ -263,7 +263,7 @@ export class Fauna {
   /** leaves pollen from the last flower and takes this one's */
   private feed(m: Moth, p: Plant): void {
     m.feeding = 0;
-    // a flower that's already been pollinated, by hand or by moth, keeps its cross
+    // a flower that's already been pollinated keeps its cross
     if (m.pollen && p.pollen === null && this.garden.pollinate(p, m.pollen)) this.pollinated++;
     if (p.phase === 'flowering') m.pollen = p.genome;
     m.last = p;

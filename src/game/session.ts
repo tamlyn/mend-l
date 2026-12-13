@@ -4,9 +4,11 @@ import type { Input } from '../core/input';
 import { podHead } from '../render/podView';
 import type { Sky } from '../render/sky';
 import type { Ecosystem } from '../sim/ecosystem';
+import { encodeGenome } from '../sim/genome';
 import type { Pod } from '../sim/pods';
 import { ROOTED_GRIP } from '../sim/traction';
 import type { Hud } from '../ui/hud';
+import { LabPanel } from '../ui/lab';
 import { PauseMenu } from '../ui/menu';
 import type { CameraRig } from './cameraRig';
 import type { Gardener } from './gardener';
@@ -49,19 +51,21 @@ export interface SessionParts {
 
 /**
  * One sitting at the game, from the end of the title screen or intro: the
- * player's controls, pausing, saving, the big moments (finding the lab and
- * rewilding), pods and the tutorial. The page wires the parts together and
+ * player's controls, pausing, the lab's screen, saving, the big moments
+ * (finding the lab and rewilding), pods and the tutorial. The page wires the parts together and
  * runs the frame loop; this decides what happens in play.
  */
 export class Session {
   /** seconds of game time played, over every session on this save */
   played: number;
-  paused = false;
+  /** the screen over the world, which stops it */
+  private modal: 'menu' | 'lab' | null = null;
   private won: boolean;
   private started = false;
   private saving: boolean;
   private sinceSave = 0;
   private readonly menu: PauseMenu;
+  private readonly lab: LabPanel;
   /** a slow victory lap round the planet while the celebration is up */
   private lapping = false;
   private lastPod: number;
@@ -75,6 +79,7 @@ export class Session {
   /** whether the player has opened the planet view themselves */
   private surveyed = false;
   private menuOpened = false;
+  private labOpened = false;
   private readonly lastPosition = new Vector3();
 
   constructor(private readonly parts: SessionParts) {
@@ -82,7 +87,9 @@ export class Session {
     this.won = parts.saved?.won ?? false;
     this.saving = parts.saving;
     this.lastPod = parts.eco.pods.pods.at(-1)?.id ?? -1;
-    this.menu = new PauseMenu(parts.sound, () => this.setPaused(false), () => this.newGame());
+    this.menu = new PauseMenu(parts.sound, () => this.setModal(null), () => this.newGame());
+    this.lab = new LabPanel(parts.eco, parts.gardener, () => this.setModal(null));
+    parts.gardener.onOpenLab = () => this.setModal('lab');
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.save());
     addEventListener('pagehide', () => this.save());
   }
@@ -110,9 +117,13 @@ export class Session {
     location.reload();
   }
 
+  get paused(): boolean {
+    return this.modal !== null;
+  }
+
   toggleMute(): void {
     const muted = this.parts.sound.toggleMute();
-    if (this.paused) this.menu.refresh();
+    if (this.modal === 'menu') this.menu.refresh();
     else if (this.started) this.parts.hud.toast(muted ? 'Sound off' : 'Sound on');
   }
 
@@ -126,7 +137,8 @@ export class Session {
       hud.setGoal(null);
       return 0;
     }
-    if (input.pressed('Escape')) this.setPaused(!this.paused);
+    if (input.pressed('Escape')) this.setModal(this.modal ? null : 'menu');
+    else if (input.pressed('KeyG') && this.modal !== 'menu' && this.parts.eco.chapter > 1) this.setModal(this.modal ? null : 'lab');
     const turn = this.paused ? 0 : this.play(dt);
     hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null);
     return turn;
@@ -241,18 +253,26 @@ export class Session {
       podDown: eco.pods.pods.length > 0,
       chapter: eco.chapter,
       flowering: eco.garden.plants.some((p) => p.phase === 'flowering'),
+      carrying: gardener.pollen.length > 0,
       menuOpened: this.menuOpened,
+      labOpened: this.labOpened,
     });
   }
 
-  private setPaused(on: boolean): void {
-    this.paused = on;
-    this.parts.sound.pause(on);
-    if (on) {
+  private setModal(modal: 'menu' | 'lab' | null): void {
+    if (modal === this.modal) return;
+    if (this.modal === 'menu') this.menu.close();
+    if (this.modal === 'lab') this.lab.close();
+    this.modal = modal;
+    this.parts.sound.pause(modal !== null);
+    if (modal === 'menu') {
       this.menuOpened = true;
       this.menu.open(this.goal());
       this.save();
-    } else this.menu.close();
+    } else if (modal === 'lab') {
+      this.labOpened = true;
+      this.lab.open(this.parts.gardener.atLab);
+    }
   }
 
   private goal(): string {
@@ -266,7 +286,7 @@ export class Session {
       'Found',
       'The genome lab',
       [
-        "The ship's genome lab came down in one piece. Its sequencer can read pollen, so now you can cross plants by hand.",
+        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants' genomes, and its growth chamber can cross a seed with pollen you bring back.",
         'Beyond the crater, the whole planet is waiting.',
       ],
       [{ text: 'Carry on', primary: true }],
@@ -281,6 +301,7 @@ export class Session {
       played: this.played,
       won: this.won,
       energy: gardener.energy,
+      pollen: gardener.pollen.map((p) => [p.species, encodeGenome(p.genome)]),
       timeOfDay: sky.timeOfDay,
       robot: { dir: robot.dir.toArray(), heading: robot.heading.toArray() },
       eco: eco.save(),

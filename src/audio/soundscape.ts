@@ -233,11 +233,14 @@ export class Soundscape {
       for (let i = 0; i < 5; i++, t += 0.03 + Math.random() * 0.05) burst(out, t, 'bandpass', 3500, 2, 0.1, 0.03);
       bell(out, t, this.music.tonesFrom(74)[0] as number, 0.05, 1.5);
     }
-    if (done.dusted > seen.dusted) {
-      burst(out, now, 'highpass', 4000, 0.7, 0.04, 0.4);
+    if (done.gathered > seen.gathered) burst(out, now, 'highpass', 4000, 0.7, 0.04, 0.4);
+    if (done.scanned > seen.scanned) bell(out, now, this.music.tonesFrom(86)[0] as number, 0.04, 1.5);
+    if (done.crossed > seen.crossed) {
+      // crossing happens on the lab's screen, which holds the world's sounds
+      const lab = this.out(this.effectsLevel);
       const tones = this.music.tonesFrom(81);
-      bell(out, now, tones[1] as number, 0.05, 2);
-      bell(out, now + 0.12, tones[3] as number, 0.04, 2.5);
+      bell(lab, now, tones[1] as number, 0.05, 2);
+      bell(lab, now + 0.12, tones[3] as number, 0.04, 2.5);
     }
     const beaming = done.beamed > seen.beamed;
     Object.assign(seen, done);

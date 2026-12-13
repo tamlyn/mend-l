@@ -102,6 +102,9 @@ export function blend(a: Genome, b: Genome, t: number | (() => number)): Genome 
   return out;
 }
 
+/** where a hybrid's traits can land, as a fraction of the way from seed parent to pollen parent */
+export const CROSS_RANGE = [0.2, 0.8] as const;
+
 /**
  * A hybrid of seed parent `a` and pollen parent `b`. Traits land somewhere
  * between the parents, which keeps siblings alike, so a cross makes one
@@ -110,7 +113,7 @@ export function blend(a: Genome, b: Genome, t: number | (() => number)): Genome 
  * and split siblings across them.
  */
 export function crossover(a: Genome, b: Genome, rng: Rng): Genome {
-  return { ...blend(a, b, () => rng.range(0.2, 0.8)), form: a.form };
+  return { ...blend(a, b, () => rng.range(...CROSS_RANGE)), form: a.form };
 }
 
 /** a compact form for saving: traits in TRAITS order, rounded */

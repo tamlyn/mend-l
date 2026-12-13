@@ -58,7 +58,7 @@ describe('Fauna', () => {
     expect(crossed.length).toBeGreaterThan(0);
   });
 
-  it('leaves a hand-pollinated flower alone', () => {
+  it('leaves a pollinated flower alone', () => {
     const { garden, plants } = patch([0, 1], 16, 6, 'flowering');
     const hand = CATALOGUE[1]!.genome;
     for (const p of plants) garden.pollinate(p, hand);

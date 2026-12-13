@@ -6,6 +6,14 @@ export interface Species {
   name: string;
   /** the first member found, which every later member is measured against */
   genome: Genome;
+  /** the seed and pollen parents' species, when it was first bred in the lab */
+  parents: [seed: number, pollen: number] | null;
+}
+
+export interface SpeciesSave {
+  name: string;
+  genome: number[];
+  parents?: [number, number];
 }
 
 /** genomes within this distance of a species' leader belong to it */
@@ -37,17 +45,17 @@ export class Taxonomy {
     return best ?? this.found(nameFor(genome, this.taken()), genome);
   }
 
-  save(): { name: string; genome: number[] }[] {
-    return this.species.map((s) => ({ name: s.name, genome: encodeGenome(s.genome) }));
+  save(): SpeciesSave[] {
+    return this.species.map((s) => ({ name: s.name, genome: encodeGenome(s.genome), ...(s.parents && { parents: s.parents }) }));
   }
 
-  load(saved: { name: string; genome: number[] }[]): void {
+  load(saved: SpeciesSave[]): void {
     this.species.length = 0;
-    for (const s of saved) this.found(s.name, decodeGenome(s.genome));
+    for (const s of saved) this.found(s.name, decodeGenome(s.genome)).parents = s.parents ?? null;
   }
 
   private found(name: string, genome: Genome): Species {
-    const s = { id: this.species.length, name, genome };
+    const s: Species = { id: this.species.length, name, genome, parents: null };
     this.species.push(s);
     return s;
   }

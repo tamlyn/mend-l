@@ -1,15 +1,15 @@
-import { Color, Raycaster, Vector2, Vector3, type Camera } from 'three';
+import { Color, Raycaster, Sphere, Vector2, Vector3, type Camera } from 'three';
 import type { Input } from '../core/input';
 import { CursorRing, GrowBeam, grownFraction, plantCenter } from '../render/gardenView';
 import { plantColors } from '../render/plants';
-import { footprintOf, spreadRadius, type Garden, type Plant } from '../sim/garden';
-import { heightFromTrait, type Genome } from '../sim/genome';
+import { footprintOf, type Garden, type Plant } from '../sim/garden';
 import type { Payload } from '../sim/pods';
 import type { Ecosystem } from '../sim/ecosystem';
-import type { SeedLibrary } from '../sim/library';
+import type { Seed, SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
 import type { Taxonomy } from '../sim/species';
 import type { Hud, ScanInfo } from '../ui/hud';
+import { SHOWN_TRAITS, leafColor, petalColor } from '../ui/traits';
 import type { Robot } from './robot';
 
 /** how far from the robot it can plant, harvest or beam, in metres */
@@ -30,23 +30,32 @@ export const BEAM_BOOST = 40;
 
 /** how much more readily the pointer picks a plant ready to harvest or pollinate */
 const ACTIONABLE_BIAS = 0.5;
+/** kinds of pollen the canister holds at once */
+export const CANISTER = 4;
+/** seconds the scanner takes to read a plant's genome */
+const SCAN_TIME = 2.5;
+/** how high the middle of the lab is above the ground, and how far round it the pointer counts as on it, in metres */
+const LAB_CENTER = 1.2;
+const LAB_SIZE = 2.8;
 
 const VALID = new Color('#8ff0c8');
 const INVALID = new Color('#ff8a8a');
 const HARVEST = new Color('#f6d27a');
 const POLLEN = new Color('#ffb8e8');
+const SCAN = new Color('#8ffff0');
 const NEUTRAL = new Color('#ffffff');
 
-interface Pollen {
-  genome: Genome;
-  species: number;
-  from: Plant;
+interface Target {
+  point: Vector3;
+  plant: Plant | null;
+  lab: boolean;
 }
 
 /**
  * Turns pointing and clicking into gardening: planting the selected seed,
- * harvesting plants gone to seed, carrying pollen between flowers and
- * beaming energy into plants.
+ * harvesting plants gone to seed, beaming energy into plants and, once the
+ * lab is found, scanning plants' genomes, collecting pollen and taking it to
+ * the lab to cross.
  */
 export class Gardener {
   energy = 60;
@@ -54,9 +63,14 @@ export class Gardener {
   readonly cursor = new CursorRing();
   readonly beam = new GrowBeam();
   /** what the player has done so far this session, which the tutorial watches */
-  readonly tally = { planted: 0, beamed: 0, harvested: 0, dusted: 0, collected: 0 };
+  readonly tally = { planted: 0, beamed: 0, harvested: 0, gathered: 0, scanned: 0, crossed: 0, collected: 0 };
+  /** the pollen in the canister, oldest first */
+  readonly pollen: Seed[] = [];
+  onOpenLab: () => void = () => {};
   private readonly raycaster = new Raycaster();
-  private pollen: Pollen | null = null;
+  private readonly lab: Sphere;
+  /** the plant the scanner is reading, and for how long it has been */
+  private scanning: { plant: Plant; time: number } | null = null;
   /** ran dry and hasn't yet recharged to RECOVERED */
   private depleted = false;
   /** species already announced */
@@ -79,6 +93,27 @@ export class Gardener {
     this.taxonomy = eco.taxonomy;
     hud.onSelect = (id) => (this.selected = id);
     this.known = eco.taxonomy.species.length;
+    const { dir, radius } = eco.planet.basin.lab;
+    this.lab = new Sphere(eco.planet.surfacePoint(dir).addScaledVector(dir, LAB_CENTER), Math.max(radius, LAB_SIZE));
+  }
+
+  /** whether the robot is close enough to the lab to use its bench */
+  get atLab(): boolean {
+    return this.lab.center.distanceTo(this.robot.position) < this.lab.radius + REACH;
+  }
+
+  /** what the lab can do, and the robot with it, once it's been found */
+  private get labFound(): boolean {
+    return this.eco.chapter >= 2;
+  }
+
+  /** crosses a seed with pollen from the canister in the lab, using both up */
+  cross(seed: Seed, pollen: Seed): Seed[] {
+    const out = this.eco.lab.cross(seed, pollen);
+    if (out.length === 0) return out;
+    this.pollen.splice(this.pollen.indexOf(pollen), 1);
+    this.tally.crossed++;
+    return out;
   }
 
   /** burns energy for the rocket boosters; false when there's none left */
@@ -122,33 +157,51 @@ export class Gardener {
     this.cursor.hide();
     let hint: string | null = null;
 
-    if (target?.plant) {
+    if (!target?.plant) this.scanning = null;
+    if (target?.lab) {
+      hint = this.aimAtLab(input);
+    } else if (target?.plant) {
       hint = this.aimAtPlant(target.plant, input, dt);
     } else if (target) {
       hint = this.aimAtGround(target.point, input);
     }
 
     this.hud.setHint(hint);
-    this.hud.setPollen(this.pollen && { name: this.nameOf(this.pollen.species), color: petal(this.pollen.genome) });
-    this.robot.setCanister(this.pollen && plantColors(this.pollen.genome).petal);
+    this.hud.setPollen(this.pollen.map((p) => ({ name: this.nameOf(p.species), color: petalColor(p.genome) })));
+    const newest = this.pollen.at(-1);
+    this.robot.setCanister(newest ? plantColors(newest.genome).petal : null);
     this.hud.setEnergy(this.energy / MAX_ENERGY);
     this.hud.setScan(target?.plant ? this.scanOf(target.plant) : null);
+  }
+
+  private aimAtLab(input: Input): string {
+    const { dir, radius } = this.planet.basin.lab;
+    const reachable = this.atLab;
+    this.cursor.show(this.planet.surfacePoint(dir, _g), dir, radius + 0.6, SCAN, reachable ? 0.9 : 0.35);
+    if (!reachable) return 'Too far away';
+    if (input.pressed('Mouse0')) this.onOpenLab();
+    return 'Click to open the lab';
   }
 
   private aimAtPlant(p: Plant, input: Input, dt: number): string | null {
     const reachable = p.position.distanceTo(this.robot.position) < REACH;
     const harvestable = this.harvestable(p);
-    const dustable = this.dustable(p);
+    const gatherable = this.gatherable(p);
     const radius = Math.max(0.5, p.footprint * grownFraction(p.growth));
-    const color = harvestable ? HARVEST : dustable ? POLLEN : NEUTRAL;
+    const scanning = this.scan(p, reachable && input.held('KeyF'), dt);
+    const color = scanning !== null ? SCAN : harvestable ? HARVEST : gatherable ? POLLEN : NEUTRAL;
     this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
+    if (scanning !== null) return `Scanning… ${Math.floor(scanning * 100)}%`;
 
     if (harvestable && input.pressed('Mouse0')) {
       this.harvest(p);
       return null;
     }
-    const pollenHint = dustable ? this.dust(p, input) : null;
+    if (gatherable && input.pressed('Mouse0')) {
+      this.gather(p);
+      return null;
+    }
 
     if (input.held('Mouse2') && this.spend(BEAM_COST * dt)) {
       p.boost = BEAM_BOOST;
@@ -156,8 +209,28 @@ export class Gardener {
       this.beam.show(this.robot.headPosition(_a), plantCenter(p, _b), dt);
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
-    if (pollenHint) return pollenHint;
+    if (gatherable) return this.carrying(p) ? 'Carrying its pollen' : 'Click to collect pollen';
+    if (this.labFound && !this.eco.lab.isScanned(p.genome)) return 'Hold F to scan its genome';
     return this.exhausted ? 'Out of energy' : 'Hold right mouse to grow';
+  }
+
+  /**
+   * Reads a plant's genome while F is held on it, into the lab's bank.
+   * @returns how far through it is, or null when not scanning
+   */
+  private scan(p: Plant, holding: boolean, dt: number): number | null {
+    if (!holding || !this.labFound || this.eco.lab.isScanned(p.genome)) {
+      this.scanning = null;
+      return null;
+    }
+    if (this.scanning?.plant !== p) this.scanning = { plant: p, time: 0 };
+    this.scanning.time += dt;
+    if (this.scanning.time < SCAN_TIME) return this.scanning.time / SCAN_TIME;
+    this.eco.lab.scan({ species: p.species, genome: p.genome });
+    this.scanning = null;
+    this.tally.scanned++;
+    this.hud.toast(`Scanned a ${this.nameOf(p.species)} genome`);
+    return null;
   }
 
   private harvest(p: Plant): void {
@@ -173,41 +246,27 @@ export class Gardener {
     this.selected ??= seeds[0]?.species ?? null;
   }
 
-  /**
-   * Clicking a flower either collects its pollen or, if carrying pollen
-   * that can cross with it, fertilises it. Any click does something.
-   */
-  private dust(p: Plant, input: Input): string {
-    const click = input.pressed('Mouse0');
-    const carried = this.pollen;
-    if (carried && carried.from !== p) {
-      const problem = this.garden.unpollinatable(p, carried.genome);
-      if (!problem) {
-        if (!click) return `Click to dust with ${this.nameOf(carried.species)} pollen`;
-        this.garden.pollinate(p, carried.genome);
-        this.pollen = null;
-        this.tally.dusted++;
-        this.hud.toast(carried.species === p.species ? 'Pollinated' : 'Cross-pollinated! Its seeds will be hybrids');
-        return '';
-      }
-      if (!click) return `${problem} · click to take its pollen instead`;
-    } else if (!click) {
-      if (carried) return 'Carrying pollen from this flower';
-      return p.pollen ? 'Pollinated · click to collect pollen' : 'Click to collect pollen';
-    }
-    if (carried?.from === p) return 'Carrying pollen from this flower';
-    this.pollen = { genome: p.genome, species: p.species, from: p };
-    this.hud.toast(`Collected ${this.nameOf(p.species)} pollen`);
-    return '';
+  /** puts a flower's pollen in the canister, which loses its oldest when it's full */
+  private gather(p: Plant): void {
+    if (this.carrying(p)) return;
+    this.pollen.push({ species: p.species, genome: p.genome });
+    this.tally.gathered++;
+    const dropped = this.pollen.length > CANISTER ? this.pollen.shift() : undefined;
+    const name = this.nameOf(p.species);
+    this.hud.toast(dropped ? `Collected ${name} pollen, tipping out the ${this.nameOf(dropped.species)}` : `Collected ${name} pollen`);
+  }
+
+  private carrying(p: Plant): boolean {
+    return this.pollen.some((s) => s.genome === p.genome);
   }
 
   private harvestable(p: Plant): boolean {
     return p.phase === 'seeding' && p.seeds > 0;
   }
 
-  /** whether the robot can take or give pollen here; crossing by hand needs the lab */
-  private dustable(p: Plant): boolean {
-    return p.phase === 'flowering' && this.eco.chapter >= 2;
+  /** whether the robot can collect pollen here, which needs the lab to cross it */
+  private gatherable(p: Plant): boolean {
+    return p.phase === 'flowering' && this.labFound;
   }
 
   private nameOf(species: number): string {
@@ -237,11 +296,13 @@ export class Gardener {
   }
 
   /** the plant or ground point under the pointer */
-  private pick(ndc: { x: number; y: number }): { point: Vector3; plant: Plant | null } | null {
+  private pick(ndc: { x: number; y: number }): Target | null {
     this.raycaster.setFromCamera(_ndc.set(ndc.x, ndc.y), this.camera);
     const ray = this.raycaster.ray;
     const ground = this.planet.raycast(ray.origin, ray.direction, _g);
     const groundDist = ground ? ground.distanceTo(ray.origin) : Infinity;
+    const lab = this.labFound ? ray.intersectSphere(this.lab, _l) : null;
+    if (lab && lab.distanceTo(ray.origin) < groundDist) return { point: lab, plant: null, lab: true };
 
     // In a dense patch the pointer is over several plants at once. Rather
     // than the front one, take the one it's most nearly centred on, leaning
@@ -256,15 +317,15 @@ export class Gardener {
       const d2 = ray.distanceSqToSegment(p.position, top, along);
       const r = Math.max(0.35, p.footprint * scale);
       if (d2 >= r * r || along.distanceTo(ray.origin) >= groundDist + r) continue;
-      const actionable = this.harvestable(p) || this.dustable(p);
+      const actionable = this.harvestable(p) || this.gatherable(p);
       const score = (Math.sqrt(d2) / r) * (actionable ? ACTIONABLE_BIAS : 1);
       if (score < bestScore) {
         best = p;
         bestScore = score;
       }
     }
-    if (best) return { point: plantCenter(best, _h), plant: best };
-    return ground ? { point: ground, plant: null } : null;
+    if (best) return { point: plantCenter(best, _h), plant: best, lab: false };
+    return ground ? { point: ground, plant: null, lab: false } : null;
   }
 
   private updateHotbar(input: Input): void {
@@ -275,11 +336,12 @@ export class Gardener {
     }
     if (this.selected === null || this.library.count(this.selected) === 0) this.selected = stocked[0]?.id ?? null;
     this.hud.setHotbar(
-      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: swatch(s.genome) })),
+      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: leafColor(s.genome) })),
       this.selected,
     );
   }
 
+  /** what's known about a plant: just its name and how it's doing, until its genome is scanned */
   private scanOf(p: Plant): ScanInfo {
     const g = p.genome;
     const status = {
@@ -291,27 +353,13 @@ export class Gardener {
           ? `Gone to seed · ${p.seeds} ${p.pollen ? 'hybrid ' : ''}seed${p.seeds === 1 ? '' : 's'}`
           : 'Mature',
     }[p.phase];
+    const scanned = this.labFound && this.eco.lab.isScanned(g);
     return {
       name: this.nameOf(p.species),
       status,
-      traits: [
-        ['Height', g.height, `${heightFromTrait(g.height).toFixed(1)} m`],
-        ['Growth', g.growthRate, g.growthRate < 0.33 ? 'slow' : g.growthRate < 0.66 ? 'steady' : 'fast'],
-        ['Spread', g.spread, `${spreadRadius(g).toFixed(0)} m`],
-        ['Seeds', g.seedCount, `${1 + Math.round(g.seedCount * 4)} a time`],
-        ['Nectar', g.nectar, `${Math.round(g.nectar * 100)}%`],
-        ['Glow', g.glow, `${Math.round(g.glow * 100)}%`],
-      ],
+      traits: scanned ? SHOWN_TRAITS.map((c) => [c.label, g[c.trait], c.text(g)]) : [],
     };
   }
-}
-
-function petal(g: Genome): string {
-  return `hsl(${Math.round(g.flowerHue * 360)} 70% 62%)`;
-}
-
-function swatch(g: Genome): string {
-  return `hsl(${Math.round(g.foliageHue * 360)} 42% 50%)`;
 }
 
 const _ndc = new Vector2();
@@ -321,4 +369,5 @@ const _d = new Vector3();
 const _e = new Vector3();
 const _g = new Vector3();
 const _h = new Vector3();
+const _l = new Vector3();
 const _n = new Vector3();

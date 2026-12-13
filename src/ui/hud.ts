@@ -54,6 +54,7 @@ export class Hud {
   private readonly card = el('div', 'card');
   private hotbarKey = '';
   private scanKey = '';
+  private pollenKey = '';
 
   constructor(root: HTMLElement) {
     this.energy.append(el('span', 'label', 'Energy'), el('div', 'track'));
@@ -120,6 +121,7 @@ export class Hud {
     this.energyFill.style.width = `${Math.round(fraction * 100)}%`;
   }
 
+  /** a card for the plant under the pointer; traits only show once it's been scanned */
   setScan(info: ScanInfo | null): void {
     const key = JSON.stringify(info);
     if (key === this.scanKey) return;
@@ -153,13 +155,22 @@ export class Hud {
     });
   }
 
-  setPollen(pollen: { name: string; color: string } | null): void {
-    const text = pollen ? `Carrying ${pollen.name} pollen` : '';
-    this.pollen.hidden = !pollen;
-    if (!pollen || this.pollen.textContent === text) return;
-    const swatch = el('span', 'swatch');
-    swatch.style.background = pollen.color;
-    this.pollen.replaceChildren(swatch, text);
+  /** what's in the robot's pollen canister */
+  setPollen(pollen: { name: string; color: string }[]): void {
+    const key = JSON.stringify(pollen);
+    if (key === this.pollenKey) return;
+    this.pollenKey = key;
+    this.pollen.hidden = pollen.length === 0;
+    this.pollen.replaceChildren(
+      el('span', 'label', 'Pollen'),
+      ...pollen.map((p) => {
+        const swatch = el('span', 'swatch');
+        swatch.style.background = p.color;
+        const item = el('span', 'item');
+        item.append(swatch, p.name);
+        return item;
+      }),
+    );
   }
 
   /** what the player is working towards, shown in the planet view; null hides it */

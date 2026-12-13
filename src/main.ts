@@ -22,6 +22,7 @@ import { plantDemo } from './game/demo';
 import { Hud } from './ui/hud';
 import { PodView } from './render/podView';
 import { clearSave, readSave } from './game/save';
+import { decodeGenome } from './sim/genome';
 import { Session } from './game/session';
 import { INTRO_AFTER_BREAKUP, Intro } from './game/intro';
 import { Tutorial } from './game/tutorial';
@@ -83,6 +84,8 @@ async function boot(): Promise<void> {
 
   if (params.get('demo') === '1') {
     plantDemo(garden, eco.library, eco.taxonomy, robot.dir, planet.radius, new Rng(seed + 7));
+    // as if the lab had been found, so everything can be tried
+    eco.chapter = 2;
     // as if the demo garden had been there a while
     life.update(60, garden.plants);
   }
@@ -99,7 +102,10 @@ async function boot(): Promise<void> {
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
   const gardener = new Gardener(eco, robot, rig.camera, hud);
-  if (saved) gardener.energy = saved.energy;
+  if (saved) {
+    gardener.energy = saved.energy;
+    gardener.pollen.push(...saved.pollen.map(([species, genome]) => ({ species, genome: decodeGenome(genome) })));
+  }
   const podView = new PodView();
   const sound = new Sound(eco, robot, rig.camera, gardener.tally);
   scene.add(
