@@ -31,7 +31,7 @@ describe('Planet', () => {
 
   it('sinks the basin floor well below the ground round it', () => {
     const { center, lab } = planet.basin;
-    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(12);
+    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(8);
     expect(planet.onFloor(center)).toBe(true);
     expect(planet.onFloor(lab.dir)).toBe(false);
   });

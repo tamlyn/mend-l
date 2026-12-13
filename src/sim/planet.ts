@@ -15,11 +15,11 @@ const MAX_ELEVATION = 10;
 // The basin the robot crash-lands in, in metres across the surface from its
 // centre. Its walls are too steep to climb, except up the landslide.
 /** where the floor ends and the walls start */
-const FLOOR = 44;
+const FLOOR = 48;
 /** where the walls reach the top */
 const RIM = 54;
 /** how far below the surrounding ground the floor lies */
-const BASIN_DEPTH = 20;
+const BASIN_DEPTH = 12;
 /** how much the planet's hills are flattened in the basin, from 0 to 1 */
 const BASIN_CALM = 0.7;
 /** height of the raised lip round the rim */
@@ -28,7 +28,7 @@ const LIP = 2;
 const LIP_OFFSET = 4;
 const LIP_WIDTH = 6;
 /** where the landslide starts to rise from the floor, and where it reaches the top */
-const SLIDE_TOE = 12;
+const SLIDE_TOE = 34;
 const SLIDE_TOP = 64;
 /** half the landslide's width, as an angle round the basin's centre, in radians */
 const SLIDE_HALF_WIDTH = 0.28;
