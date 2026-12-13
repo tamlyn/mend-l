@@ -1,3 +1,5 @@
+import { el, newGameButton } from './dom';
+
 export type TitleChoice = 'new' | 'continue';
 
 /**
@@ -29,25 +31,11 @@ export function showTitle(canContinue: boolean): Promise<TitleChoice> {
     primary.addEventListener('click', () => choose(canContinue ? 'continue' : 'new'));
     buttons.append(primary);
     if (canContinue) {
-      const fresh = el('button', '', 'New game');
-      let sure = false;
-      fresh.addEventListener('click', () => {
-        if (sure) return choose('new');
-        sure = true;
-        fresh.textContent = 'Start again? Your garden will be lost';
-      });
-      buttons.append(fresh);
+      buttons.append(newGameButton(() => choose('new')).button);
     }
     const onKey = (e: KeyboardEvent): void => {
       if (e.code === 'Enter' || e.code === 'Space') primary.click();
     };
     addEventListener('keydown', onKey);
   });
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
 }

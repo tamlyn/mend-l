@@ -1,3 +1,5 @@
+import { el } from './dom';
+
 export interface HotbarEntry {
   id: number;
   name: string;
@@ -206,11 +208,4 @@ function traitRow(label: string, value: number, text: string): HTMLElement {
   bar.append(fill);
   row.append(el('span', 'label', label), bar, el('span', 'value', text));
   return row;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
 }

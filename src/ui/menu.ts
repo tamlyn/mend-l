@@ -1,4 +1,5 @@
 import type { Sound } from '../audio/sound';
+import { el, newGameButton } from './dom';
 
 /** keys (separated by `/`) and what they do */
 const CONTROLS: [keys: string, action: string][] = [
@@ -24,10 +25,8 @@ export class PauseMenu {
   private readonly mute = document.createElement('input');
   private readonly music = slider();
   private readonly effects = slider();
-  private readonly fresh = el('button', '', 'New game');
+  private readonly fresh: ReturnType<typeof newGameButton>;
   private readonly goal = el('p', 'goal');
-  /** whether New game has been clicked once and is asking to be sure */
-  private sure = false;
 
   constructor(
     private readonly sound: Pick<Sound, 'levels' | 'setLevels' | 'chime'>,
@@ -36,13 +35,9 @@ export class PauseMenu {
   ) {
     const resume = el('button', 'primary', 'Resume');
     resume.addEventListener('click', onResume);
-    this.fresh.addEventListener('click', () => {
-      if (this.sure) return onNewGame();
-      this.sure = true;
-      this.fresh.textContent = 'Start again? Your garden will be lost';
-    });
+    this.fresh = newGameButton(onNewGame);
     const buttons = el('div', 'buttons');
-    buttons.append(resume, this.fresh);
+    buttons.append(resume, this.fresh.button);
 
     this.mute.type = 'checkbox';
     this.mute.addEventListener('change', () => sound.setLevels({ muted: this.mute.checked }));
@@ -84,8 +79,7 @@ export class PauseMenu {
   /** @param goal what the player is working towards */
   open(goal: string): void {
     this.goal.textContent = goal;
-    this.sure = false;
-    this.fresh.textContent = 'New game';
+    this.fresh.reset();
     this.refresh();
     this.screen.hidden = false;
   }
@@ -118,11 +112,4 @@ function setting(label: string, input: HTMLInputElement): HTMLLabelElement {
   const row = el('label', 'setting');
   row.append(el('span', '', label), input);
   return row;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
 }
