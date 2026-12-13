@@ -1,7 +1,7 @@
 /**
- * Deterministic seeding. The entire world derives from a single uint32 seed
- * (`?seed=N`). Independent subsystems get decorrelated streams via string-keyed
- * derivation so adding a consumer never shifts another stream's sequence.
+ * Deterministic randomness. The entire world derives from a single seed
+ * (`?seed=N`), and each subsystem gets its own stream from it, so adding a
+ * consumer never shifts another stream's sequence.
  */
 
 /** FNV-1a 32-bit over a string, for stream derivation. */
@@ -23,11 +23,6 @@ export function mix32(h: number): number {
   h = Math.imul(h, 0xc2b2ae35);
   h ^= h >>> 16;
   return h >>> 0;
-}
-
-/** Combine two 32-bit values into one well-mixed 32-bit value. */
-export function hashCombine(a: number, b: number): number {
-  return mix32((Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77)) >>> 0);
 }
 
 /**
@@ -100,29 +95,5 @@ export class Rng {
       throw new Error('Rng.pick on empty array');
     }
     return item as T;
-  }
-
-  /** derive an independent child stream */
-  fork(label: string): Rng {
-    return new Rng(hashCombine(this.u32(), hashString(label)));
-  }
-}
-
-/** Root world seed container with named stream derivation. */
-export class WorldSeed {
-  readonly seed: number;
-
-  constructor(seed: number) {
-    this.seed = seed >>> 0;
-  }
-
-  /** stable, order-independent stream for a named subsystem */
-  rng(stream: string): Rng {
-    return new Rng(hashCombine(this.seed, hashString(stream)));
-  }
-
-  /** stable 32-bit sub-seed for GPU passes (uniform into shaders) */
-  sub(stream: string): number {
-    return hashCombine(this.seed, hashString(stream));
   }
 }

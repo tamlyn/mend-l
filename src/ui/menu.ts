@@ -81,10 +81,6 @@ export class PauseMenu {
     document.body.append(this.screen);
   }
 
-  get isOpen(): boolean {
-    return !this.screen.hidden;
-  }
-
   /** @param goal what the player is working towards */
   open(goal: string): void {
     this.goal.textContent = goal;
