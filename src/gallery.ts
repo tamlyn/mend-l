@@ -125,15 +125,10 @@ async function boot(): Promise<void> {
   addEventListener('resize', resize);
   resize();
 
-  const waiters: { frame: number; resolve: () => void }[] = [];
-  hooks.settle = (frames) => new Promise((resolve) => waiters.push({ frame: hooks.stats.frame + frames, resolve }));
   renderer.setAnimationLoop(() => {
     controls.update();
     post.render();
-    hooks.stats.frame++;
-    for (let i = waiters.length - 1; i >= 0; i--) {
-      if (hooks.stats.frame >= waiters[i]!.frame) waiters.splice(i, 1)[0]!.resolve();
-    }
+    hooks.endFrame();
   });
   hooks.ready = true;
 }

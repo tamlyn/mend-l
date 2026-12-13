@@ -15,12 +15,25 @@ declare global {
   }
 }
 
-export function installHooks(): GardenHooks {
-  const hooks: GardenHooks = {
+/** the hooks, as seen by the page that renders the frames */
+export interface PageHooks extends GardenHooks {
+  /** counts a rendered frame and resolves any `settle` it completes */
+  endFrame(): void;
+}
+
+export function installHooks(): PageHooks {
+  const waiters: { frame: number; resolve: () => void }[] = [];
+  const hooks: PageHooks = {
     ready: false,
     error: null,
-    settle: () => Promise.resolve(),
+    settle: (frames) => new Promise((resolve) => waiters.push({ frame: hooks.stats.frame + frames, resolve })),
     stats: { frame: 0, fps: 0, triangles: 0, calls: 0 },
+    endFrame() {
+      const frame = ++hooks.stats.frame;
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        if (frame >= waiters[i]!.frame) waiters.splice(i, 1)[0]!.resolve();
+      }
+    },
   };
   window.__garden = hooks;
   window.addEventListener('error', (e) => (hooks.error ??= String(e.message)));

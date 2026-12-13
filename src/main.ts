@@ -206,10 +206,6 @@ async function boot(): Promise<void> {
   addEventListener('resize', resize);
   resize();
 
-  const waiters: { frame: number; resolve: () => void }[] = [];
-  hooks.settle = (frames) =>
-    new Promise((resolve) => waiters.push({ frame: hooks.stats.frame + frames, resolve }));
-
   type Mode = 'title' | 'intro' | 'play';
   let mode: Mode = 'title';
   let intro: Intro | null = null;
@@ -392,7 +388,6 @@ async function boot(): Promise<void> {
     input.endFrame();
 
     const s = hooks.stats;
-    s.frame++;
     s.triangles = renderer.info.render.triangles;
     s.calls = renderer.info.render.drawCalls;
     fpsAccum += dt;
@@ -401,13 +396,7 @@ async function boot(): Promise<void> {
       s.fps = Math.round(fpsFrames / fpsAccum);
       fpsAccum = fpsFrames = 0;
     }
-    for (let i = waiters.length - 1; i >= 0; i--) {
-      const w = waiters[i];
-      if (w && s.frame >= w.frame) {
-        w.resolve();
-        waiters.splice(i, 1);
-      }
-    }
+    hooks.endFrame();
   });
 
   hooks.ready = true;
