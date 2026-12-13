@@ -112,7 +112,7 @@ function plantOnSlide(edge: number): boolean {
   return true;
 }
 
-/** a job in the basin; returns false once the robot has driven out to the lab */
+/** a job in the basin, or once the landslide is bound, the drive out to the lab */
 function actInBasin(): void {
   const edge = frontier();
   if (edge === Infinity) {
