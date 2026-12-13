@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Plant } from './garden';
-import type { Planet } from './planet';
+import { fibonacciSphere, type Planet } from './planet';
 
 /** square metres of surface per sample, so about one every 2.4 m */
 const AREA_PER_SAMPLE = 6;
@@ -28,7 +28,7 @@ export function lifeReach(p: Plant): number {
  * count as covered.
  */
 export class LifeField {
-  readonly dirs: Vector3[] = [];
+  readonly dirs: Vector3[];
   readonly life: Float32Array;
   /** the most life each sample can reach */
   readonly fertility: Float32Array;
@@ -57,13 +57,8 @@ export class LifeField {
     this.life = new Float32Array(samples);
     this.fertility = new Float32Array(samples);
     this.span = Math.ceil((2 * this.radius) / CELL) + 3;
-    // a Fibonacci sphere spaces points evenly
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < samples; i++) {
-      const y = 1 - ((i + 0.5) / samples) * 2;
-      const r = Math.sqrt(1 - y * y);
-      const dir = new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
-      this.dirs.push(dir);
+    this.dirs = fibonacciSphere(samples);
+    for (const [i, dir] of this.dirs.entries()) {
       this.fertility[i] = 1 - planet.rockiness(dir) * 0.7;
       const key = this.key(this.cell(dir.x), this.cell(dir.y), this.cell(dir.z));
       const cell = this.grid.get(key) ?? [];

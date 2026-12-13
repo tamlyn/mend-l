@@ -303,6 +303,16 @@ export function randomDir(rng: Rng): Vector3 {
   return new Vector3(r * Math.cos(a), r * Math.sin(a), z);
 }
 
+/** `n` unit vectors spread evenly over the sphere, on a Fibonacci spiral */
+export function fibonacciSphere(n: number): Vector3[] {
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  return Array.from({ length: n }, (_, i) => {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const r = Math.sqrt(1 - y * y);
+    return new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
+  });
+}
+
 /** any unit vector perpendicular to unit vector `n` */
 export function tangentOf(n: Vector3, out = new Vector3()): Vector3 {
   const ref = Math.abs(n.y) < 0.9 ? _up : _right;

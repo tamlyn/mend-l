@@ -14,6 +14,7 @@ import {
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cross, luminance, mix, positionGeometry, saturate, select, vec3 } from 'three/tsl';
 import type { Genome } from '../sim/genome';
+import { fibonacciSphere } from '../sim/planet';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessHere } from './world';
 
@@ -319,15 +320,6 @@ function extent(geo: BufferGeometry): number {
   const b = geo.boundingSphere!;
   // a shape without flowers has an empty flowers geometry
   return b.radius >= 0 ? b.center.length() + b.radius : 0;
-}
-
-function fibonacciSphere(n: number): Vector3[] {
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  return Array.from({ length: n }, (_, i) => {
-    const y = 1 - ((i + 0.5) / n) * 2;
-    const r = Math.sqrt(1 - y * y);
-    return new Vector3(Math.cos(golden * i) * r, y, Math.sin(golden * i) * r);
-  });
 }
 
 /** seed heads replace the petals once a plant has gone to seed */
