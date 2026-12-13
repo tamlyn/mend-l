@@ -282,11 +282,19 @@ async function boot(): Promise<void> {
     lastPosition.copy(robot.position);
     gardener.update(dt, input);
     for (const event of eco.update(dt * speed, robot.dir)) {
-      if (event === 'moths') hud.toast('Moths have risen from the ground');
-      else if (event === 'hopper') hud.toast('A hopper has come up out of the ground');
-      else {
-        labFound();
-        save();
+      switch (event) {
+        case 'moths':
+          hud.toast('Moths have risen from the ground');
+          break;
+        case 'hopper':
+          hud.toast('A hopper has come up out of the ground');
+          break;
+        case 'lab':
+          labFound();
+          save();
+          break;
+        default:
+          event satisfies never;
       }
     }
     sinceSlipHint += dt;
