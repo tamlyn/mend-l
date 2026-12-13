@@ -108,7 +108,8 @@ export class Ground {
     const glow = attribute<'float'>('life', 'float').mul(nightHere()).mul(wildnessHere()).mul(0.25);
     mat.emissiveNode = vec3(MOSS_GLOW.r, MOSS_GLOW.g, MOSS_GLOW.b).mul(glow);
     this.mesh = new Mesh(geo, mat);
-    this.mesh.receiveShadow = true;
+    // so the basin's walls shade what grows at their feet
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.sync(field);
   }
 
