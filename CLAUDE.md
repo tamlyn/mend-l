@@ -28,10 +28,10 @@ The code is split into layers, and the split is deliberate:
 
 - **`src/sim/`**: the whole simulation, in plain TypeScript. It may use three.js maths classes (`Vector3`) but must never import from `render/`, `game/` or `ui/`, or from `three/webgpu`/`three/tsl`. This is what makes it unit-testable and lets `tools/balance.ts` run hours of game time in seconds. All tests live here, next to the modules they test.
 - **`src/render/`**: three.js views that read sim state and draw it (`GardenView`, `FaunaView`, `PodView`, `WreckView`, `LabView`, `Ground`, `Sky`, `Post`). Views have `sync(...)` methods called every frame and only update what has changed.
-- **`src/game/`**: player-facing control: the robot, camera rig, `Gardener` (player actions: plant, harvest, pollinate, grow beam, energy), save/load, pod waypoints and the intro.
+- **`src/game/`**: player-facing control: the robot, camera rig, `Gardener` (player actions: plant, harvest, pollinate, grow beam, energy), `Session` (what happens in play round the gardening: pausing, autosaving, finding the lab, the celebration, the first pod's camera glance and the tutorial), save/load, pod waypoints and the intro.
 - **`src/audio/`**: Web Audio music and sound effects. Like the views, `Soundscape.sync` reads sim and robot state every frame and plays what has changed. `Music` schedules generative notes slightly ahead on the audio clock. `Sound` builds the audio graph on the first user gesture, because browsers block audio before one.
 - **`src/ui/`**: the DOM HUD (hotbar, scan info, toasts, the goal in the planet view, and cards for big moments such as finding the lab and the celebration), the title screen and the pause menu.
-- **`src/main.ts`**: wires everything together and runs the frame loop. `src/gallery.ts` is a separate entry point (`gallery.html`) for viewing generated plants.
+- **`src/main.ts`**: wires everything together, switches between the title screen, the intro and play, and runs the frame loop, syncing the views. `src/gallery.ts` is a separate entry point (`gallery.html`) for viewing generated plants.
 
 Key concepts that span several files:
 

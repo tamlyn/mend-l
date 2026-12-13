@@ -1,0 +1,297 @@
+import { Vector3 } from 'three';
+import type { Sound } from '../audio/sound';
+import type { Input } from '../core/input';
+import { podHead } from '../render/podView';
+import type { Sky } from '../render/sky';
+import type { Ecosystem } from '../sim/ecosystem';
+import type { Pod } from '../sim/pods';
+import { ROOTED_GRIP } from '../sim/traction';
+import type { Hud } from '../ui/hud';
+import { PauseMenu } from '../ui/menu';
+import type { CameraRig } from './cameraRig';
+import type { Gardener } from './gardener';
+import type { Robot } from './robot';
+import { clearSave, writeSave, type GameSave } from './save';
+import type { Tutorial } from './tutorial';
+import { podMarkers } from './waypoints';
+
+/** how close the robot must drive to pick up a landed pod, in metres */
+const COLLECT_RADIUS = 2.5;
+/** seconds between autosaves */
+const AUTOSAVE = 30;
+/** how far ahead to look for a pod coming into view, so the zoom out has time to happen */
+const GLANCE_LEAD = 0.5;
+/** seconds between telling the player why the robot is slipping */
+const SLIP_HINT_INTERVAL = 12;
+/** yaw input from -1 to 1 for the victory lap round the planet */
+const LAP_ORBIT = 0.1;
+/** set just before reloading for a new game, so the title screen isn't shown twice */
+const NEW_GAME = 'space-garden:new-game';
+
+export interface SessionParts {
+  seed: number;
+  eco: Ecosystem;
+  robot: Robot;
+  rig: CameraRig;
+  gardener: Gardener;
+  hud: Hud;
+  sky: Sky;
+  sound: Sound;
+  input: Input;
+  tutorial: Tutorial | null;
+  /** the save this session continues, if any */
+  saved: GameSave | null;
+  /** whether to save at all; test setups don't, so they can't clobber a real game */
+  saving: boolean;
+  /** simulation speed multiplier, for testing */
+  speed: number;
+}
+
+/**
+ * One sitting at the game, from the end of the title screen or intro: the
+ * player's controls, pausing, saving, the big moments (finding the lab and
+ * rewilding), pods and the tutorial. The page wires the parts together and
+ * runs the frame loop; this decides what happens in play.
+ */
+export class Session {
+  /** seconds of game time played, over every session on this save */
+  played: number;
+  paused = false;
+  private won: boolean;
+  private started = false;
+  private saving: boolean;
+  private sinceSave = 0;
+  private readonly menu: PauseMenu;
+  /** a slow victory lap round the planet while the celebration is up */
+  private lapping = false;
+  private lastPod: number;
+  /** the pod in flight the camera is waiting to see come into view */
+  private incoming: Pod | null = null;
+  private sinceSlipHint = SLIP_HINT_INTERVAL;
+  // what the tutorial watches
+  /** metres driven this session */
+  private driven = 0;
+  private looked = false;
+  /** whether the player has opened the planet view themselves */
+  private surveyed = false;
+  private menuOpened = false;
+  private readonly lastPosition = new Vector3();
+
+  constructor(private readonly parts: SessionParts) {
+    this.played = parts.saved?.played ?? 0;
+    this.won = parts.saved?.won ?? false;
+    this.saving = parts.saving;
+    this.lastPod = parts.eco.pods.pods.at(-1)?.id ?? -1;
+    this.menu = new PauseMenu(parts.sound, () => this.setPaused(false), () => this.newGame());
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.save());
+    addEventListener('pagehide', () => this.save());
+  }
+
+  /** whether the player chose New game just before this page loaded */
+  static takeNewGameChoice(): boolean {
+    const chosen = sessionStorage.getItem(NEW_GAME) !== null;
+    sessionStorage.removeItem(NEW_GAME);
+    return chosen;
+  }
+
+  /** hands the controls to the player */
+  start(): void {
+    this.started = true;
+    this.parts.hud.playing = true;
+    this.lastPosition.copy(this.parts.robot.position);
+  }
+
+  /** a new game on this planet; reloading is simpler than tearing everything down */
+  newGame(): void {
+    // stop the unload handlers saving the old game again
+    this.saving = false;
+    clearSave(this.parts.seed);
+    sessionStorage.setItem(NEW_GAME, '1');
+    location.reload();
+  }
+
+  toggleMute(): void {
+    const muted = this.parts.sound.toggleMute();
+    if (this.paused) this.menu.refresh();
+    else if (this.started) this.parts.hud.toast(muted ? 'Sound off' : 'Sound on');
+  }
+
+  /**
+   * A frame of play, if the player has the controls.
+   * @returns the view's yaw input
+   */
+  update(dt: number): number {
+    const { input, hud, rig } = this.parts;
+    if (!this.started) {
+      hud.setGoal(null);
+      return 0;
+    }
+    if (input.pressed('Escape')) this.setPaused(!this.paused);
+    const turn = this.paused ? 0 : this.play(dt);
+    hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null);
+    return turn;
+  }
+
+  /** zoom steps the camera should take this frame */
+  get zoomSteps(): number {
+    return this.started && !this.paused ? this.parts.input.wheelSteps : 0;
+  }
+
+  celebrate(): void {
+    const { rig, eco, hud } = this.parts;
+    rig.setLevel('planet');
+    this.lapping = true;
+    const { species, animals } = eco.wildness;
+    hud.showCard('Rewilded', 'The planet is alive', [`${duration(this.played / 60)} · ${species} species · ${animals} animals`, 'It can look after itself now.'], [
+      { text: 'Keep gardening', primary: true, action: () => (this.lapping = false) },
+      { text: 'Start again', action: () => this.newGame() },
+    ]);
+  }
+
+  private play(dt: number): number {
+    const { input, rig, robot, gardener, eco, hud, speed } = this.parts;
+    if (input.pressed('Tab')) {
+      rig.setLevel(rig.levelName === 'planet' ? 'walk' : 'planet');
+      this.surveyed ||= rig.levelName === 'planet';
+    }
+    let turn = 0;
+    if (input.held('KeyQ')) turn += 1;
+    if (input.held('KeyE')) turn -= 1;
+    rig.rotate(-input.drag * 0.005);
+    this.looked ||= turn !== 0 || input.drag !== 0 || input.wheelSteps !== 0;
+
+    let throttle = 0;
+    let steer = 0;
+    if (input.held('KeyW') || input.held('ArrowUp')) throttle += 1;
+    if (input.held('KeyS') || input.held('ArrowDown')) throttle -= 1;
+    if (input.held('KeyD') || input.held('ArrowRight')) steer += 1;
+    if (input.held('KeyA') || input.held('ArrowLeft')) steer -= 1;
+    const boosting = throttle > 0 && (input.held('ShiftLeft') || input.held('ShiftRight')) && gardener.boost(dt);
+    robot.update(dt, throttle, steer, boosting);
+    this.driven += this.lastPosition.distanceTo(robot.position);
+    this.lastPosition.copy(robot.position);
+    gardener.update(dt, input);
+    for (const event of eco.update(dt * speed, robot.dir)) {
+      switch (event) {
+        case 'moths':
+          hud.toast('Moths have risen from the ground');
+          break;
+        case 'hopper':
+          hud.toast('A hopper has come up out of the ground');
+          break;
+        case 'lab':
+          this.labFound();
+          this.save();
+          break;
+        default:
+          event satisfies never;
+      }
+    }
+    this.sinceSlipHint += dt;
+    if (robot.slipping > 0.5 && this.sinceSlipHint > SLIP_HINT_INTERVAL) {
+      this.sinceSlipHint = 0;
+      hud.toast(eco.planet.grade(robot.dir) > ROOTED_GRIP ? 'Too steep to climb' : 'Too loose to climb. Roots would bind it');
+    }
+    this.played += dt * speed;
+    if (!this.won && eco.wildness.score >= 1) {
+      this.won = true;
+      this.celebrate();
+      this.save();
+    }
+    this.sinceSave += dt;
+    if (this.sinceSave > AUTOSAVE) this.save();
+    this.watchPods();
+    this.updateTutorial(dt);
+    if (this.lapping) turn += LAP_ORBIT;
+    return turn;
+  }
+
+  private watchPods(): void {
+    const { eco, rig, robot, gardener, hud, speed } = this.parts;
+    const { pods } = eco;
+    const newest = pods.pods.at(-1);
+    if (newest && newest.id > this.lastPod) {
+      this.lastPod = newest.id;
+      if (newest.id === 0) {
+        hud.toast('A cargo pod is coming down!');
+        this.incoming = newest;
+      }
+    }
+    // The 3/4 view can't see the sky, so step back to watch the first pod
+    // land, but only once there's something to see. Later ones the player
+    // knows to look out for.
+    const incoming = this.incoming;
+    if (incoming && pods.landed(incoming)) this.incoming = null;
+    else if (incoming && rig.sees(podHead(incoming, incoming.age + GLANCE_LEAD * speed, _head))) {
+      rig.glance((incoming.flight - incoming.age) / speed + 1.5);
+      this.incoming = null;
+    }
+    for (const c of pods.collect(robot.position, COLLECT_RADIUS)) gardener.receive(c.payload);
+    hud.setMarkers(podMarkers(pods, rig.camera, robot.position, innerWidth, innerHeight));
+  }
+
+  private updateTutorial(dt: number): void {
+    const { tutorial, gardener, eco } = this.parts;
+    if (!tutorial || tutorial.finished) return;
+    tutorial.update(dt, {
+      tally: gardener.tally,
+      driven: this.driven,
+      looked: this.looked,
+      surveyed: this.surveyed,
+      podDown: eco.pods.pods.length > 0,
+      chapter: eco.chapter,
+      flowering: eco.garden.plants.some((p) => p.phase === 'flowering'),
+      menuOpened: this.menuOpened,
+    });
+  }
+
+  private setPaused(on: boolean): void {
+    this.paused = on;
+    this.parts.sound.pause(on);
+    if (on) {
+      this.menuOpened = true;
+      this.menu.open(this.goal());
+      this.save();
+    } else this.menu.close();
+  }
+
+  private goal(): string {
+    return this.parts.eco.chapter === 1
+      ? 'Climb out of the crater. The landslide is too loose to climb, but roots bind loose ground: plant your way up it.'
+      : 'Bring the whole planet back to life, with plant cover, plenty of species and animals.';
+  }
+
+  private labFound(): void {
+    this.parts.hud.showCard(
+      'Found',
+      'The genome lab',
+      [
+        "The ship's genome lab came down in one piece. Its sequencer can read pollen, so now you can cross plants by hand.",
+        'Beyond the crater, the whole planet is waiting.',
+      ],
+      [{ text: 'Carry on', primary: true }],
+    );
+  }
+
+  private save(): void {
+    if (!this.saving) return;
+    const { seed, gardener, sky, robot, eco } = this.parts;
+    this.sinceSave = 0;
+    writeSave(seed, {
+      played: this.played,
+      won: this.won,
+      energy: gardener.energy,
+      timeOfDay: sky.timeOfDay,
+      robot: { dir: robot.dir.toArray(), heading: robot.heading.toArray() },
+      eco: eco.save(),
+    });
+  }
+}
+
+function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+}
+
+const _head = new Vector3();
