@@ -1,6 +1,6 @@
 import type { Rng } from '../core/Seed';
-import { hybrid, seedsPerHead } from './garden';
-import { compatible, decodeGenome, encodeGenome, type Genome } from './genome';
+import { seedsPerHead } from './garden';
+import { compatible, cross, decodeGenome, encodeGenome, type Genome } from './genome';
 import type { Seed, SeedLibrary } from './library';
 import type { Taxonomy } from './species';
 
@@ -29,11 +29,11 @@ export interface Stage {
   seeded: boolean;
 }
 
-type ExperimentSave = [seed: number, seedGenome: number[], pollen: number, pollenGenome: number[], time: number, harvest: [number, number[]][] | null];
+type ExperimentSave = [seed: number, seedGenome: string, pollen: number, pollenGenome: string, time: number, harvest: [number, string][] | null];
 
 export interface LabSave {
   /** the scanned genomes */
-  bank: [species: number, genome: number[]][];
+  bank: [species: number, genome: string][];
   beds: (ExperimentSave | null)[];
 }
 
@@ -147,8 +147,8 @@ export class Lab {
   /** a head of hybrid seeds; species they found remember their parents */
   private hybrids(e: Experiment): Seed[] {
     const known = this.taxonomy.species.length;
-    const out = Array.from({ length: seedsPerHead(e.seed.genome) }, () => {
-      const genome = hybrid(e.seed.genome, e.pollen.genome, this.rng);
+    const out = Array.from({ length: seedsPerHead(e.seed.genome.traits.seedCount) }, () => {
+      const genome = cross(e.seed.genome, e.pollen.genome, this.rng);
       return { species: this.taxonomy.classify(genome).id, genome };
     });
     for (const s of this.taxonomy.species.slice(known)) s.parents = [e.seed.species, e.pollen.species];
@@ -168,5 +168,5 @@ export function stageOf(e: Experiment): Stage {
 
 /** genomes are compared as saved, so a plant loaded from a save is still recognised */
 function keyOf(g: Genome): string {
-  return encodeGenome(g).join(',');
+  return encodeGenome(g);
 }

@@ -1,6 +1,6 @@
 # Breeding for places — proposal
 
-How to make the second chapter about breeding plants for the parts of the planet that are hard to grow in. Nothing here is built yet. It follows on from the lab (scanner, pollen canister, beds and genome bank), which is the toolkit for it.
+How to make the second chapter about breeding plants for the parts of the planet that are hard to grow in. It follows on from the lab (scanner, pollen canister, beds and genome bank), which is the toolkit for it. Steps 1 and 2 are built; `docs/plan.md` describes what the game does now, and "What was built" below says where it differs from this proposal.
 
 ## The problem with the genetics we have
 
@@ -85,11 +85,33 @@ Each step is playable and can be balanced before the next.
 5. **Alien places** as set pieces, one at a time.
 6. **Places as goals**, if step 1 shows the hidden score is confusing.
 
+### What was built
+
+Steps 1 and 2, with these choices:
+
+- **Conditions**: dry, hot, frost and thin air. Shade waits for step 4 and alien places for step 5. Round the basin and the lab the planet is mild.
+- **Plants die.** A plant more than 0.1 short of its place struggles (slow, no flowers, no life for the ground, pale); more than 0.3 short, it withers and dies within a minute or two. Plants that cope with a harsh place live faster and spread further. Struggling plants don't bring the ground to life, so the grow beam can't paper over a hard place.
+- **Donors**: four hardy, poor catalogue species arrive by pod among the others: Rime moss (frost, recessive), Sand gourd (drought, dominant), Ember fan (heat, blending) and Cloud spire (altitude, dominant). Each crosses with a vigorous species. Coral fan carries a hidden recessive for height and Puff tree one for glow. Pip gourd and Glow reed have a little drought and altitude tolerance.
+- **Genetics**: diploid, one to three genes a trait, three kinds of dominance, independent assortment and no linkage. A trait is the mean of its genes rather than a sum through a curve, which keeps every trait in [0, 1] without tuning. Body plans don't blend: between equally dominant plan alleles the earlier plan wins.
+- **Field plants self-pollinate** when no moth has visited them, which replaces the old pull back towards the species' leader. Lab selfing is still step 3.
+- **Numbers everywhere**: the field scanner is instant and shows traits and tolerances as bars with numbers on hover; F keeps a genome in the bank. Bare ground shows its conditions the same way.
+- **The lab** shows genes as chips and the odds as histograms with exact fractions, and has a six-page genetics primer that opens the first time.
+
+**What the balance bot shows**: rewilding takes 210–244 minutes, against 153–178 before, and almost all of it is on mild ground, because the bot never breeds for places and hardy plants barely spread into harsh places by themselves. The target of 25% coverage can still be met on mild ground alone, so harsh places are optional for the win for now.
+
 The balance script needs a breeder: a bot that picks parents that move it towards a place's needs, grows out F2s and keeps the best. It answers the question that matters most for difficulty: how many generations, and how many minutes, each place takes. A good target is 2–3 generations for a first hard place and 5–6 for the hardest.
 
 ## Open questions
 
 - **Is diploid genetics too much?** It's the only model where breeding beats averaging, but the gene view has to be very clear. A fallback is one gene per trait with dominance and no linkage. That still segregates and still surprises.
+A: let's try it. It would be nice if it taught real Earth science despite being an alien setting.
 - **How hard is "hard"?** Should a struggling plant grow at all? Slow-but-alive keeps the no-failure pillar, but it lets the player paper over a hard place with grow-beam energy. Decide by playtesting step 1.
+A: "no failure" is not a pillar. I think it's time to add dying plants.
 - **Numbers or only visuals?** Bars and odds help planning, but the game has so far avoided showing numbers. The lab seems the right place for them, and the field the place for visuals only.
+A: numbers
 - **Does the lab stay at the crater?** With longer breeding programmes the drive matters more. Pods could bring field beds that can be set up anywhere, without the gene view.
+A: let's keep it at the pod for now.
+
+Make the field scanner instant. Effectively it augments the existing plant name view to a plant trait view. (Done.)
+
+We'll also need a genetics and cross breeding crash course as most players won't be familiar with the process. This should be presented as a feature of the lab. (Done: the lab's genetics primer.)

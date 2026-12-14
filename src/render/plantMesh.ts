@@ -12,7 +12,7 @@ import {
   Vector3,
 } from 'three';
 import { Rng, hashString, mix32 } from '../core/Seed';
-import { bodyPlan, heightFromTrait, type BodyPlan, type Genome } from '../sim/genome';
+import { bodyPlan, heightFromTrait, type BodyPlan, type Traits } from '../sim/genome';
 
 /** which instance colour a triangle takes */
 export const enum Role {
@@ -34,7 +34,7 @@ export interface Shape {
 
 const BINS = { height: 4, girth: 3, branching: 4, canopy: 4, flowerSize: 3 } as const;
 
-export function shapeOf(g: Genome): Shape {
+export function shapeOf(g: Traits): Shape {
   const bin = (v: number, n: number): number => (Math.min(n - 1, Math.floor(v * n)) + 0.5) / n;
   return {
     plan: bodyPlan(g),
@@ -118,7 +118,7 @@ export function buildPlant(shape: Shape): PlantGeometry {
 const built = new Map<string, PlantGeometry>();
 
 /** the mesh for a genome's rounded shape, built once and shared */
-export function plantGeometry(g: Genome): PlantGeometry {
+export function plantGeometry(g: Traits): PlantGeometry {
   const shape = shapeOf(g);
   const key = shapeKey(shape);
   let geo = built.get(key);

@@ -163,6 +163,19 @@
         font-size: 14px;
         line-height: 1.45;
       }
+      #hud .goal .key {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 8px;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      #hud .goal .key .item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
       #hud .card {
         position: absolute;
         left: 50%;
@@ -546,6 +559,10 @@
         justify-content: space-between;
         align-items: center;
       }
+      .lab-screen .head .buttons {
+        display: flex;
+        gap: 8px;
+      }
       .lab-screen h2 {
         margin: 0;
         font-size: 26px;
@@ -639,10 +656,10 @@
       }
       .lab-screen .row {
         display: grid;
-        grid-template-columns: 28px minmax(0, 150px) 30px repeat(6, minmax(24px, 44px));
+        grid-template-columns: 28px minmax(0, 120px) 24px repeat(10, minmax(16px, 28px));
         justify-content: start;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         width: 100%;
         padding: 4px 6px;
         border: 1px solid transparent;
@@ -658,10 +675,17 @@
         background: #3e2e60;
       }
       .lab-screen .row.header {
+        align-items: end;
         font-size: 9px;
         letter-spacing: 0;
         text-transform: uppercase;
         opacity: 0.55;
+      }
+      .lab-screen .row.header .trait {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        justify-self: center;
+        white-space: nowrap;
       }
       .lab-screen .row .name {
         overflow: hidden;
@@ -701,12 +725,104 @@
         border-radius: 3px;
         background: #f6d27a;
       }
-      .lab-screen .row.hybrid {
-        border-top: 1px solid #ffffff20;
-        border-radius: 0;
+      .lab-screen .gene-row {
+        display: grid;
+        grid-template-columns: 56px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 3px 6px;
+        border-radius: 6px;
       }
-      .lab-screen .row.hybrid .bar .fill {
+      .lab-screen .genes.crossing .gene-row {
+        grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+      }
+      .lab-screen .gene-row:nth-child(even) {
+        background: #ffffff08;
+      }
+      .lab-screen .gene-row.header {
+        font-size: 9px;
+        text-transform: uppercase;
+        opacity: 0.55;
+        background: none;
+      }
+      .lab-screen .gene-row .label {
+        font-size: 11px;
+        opacity: 0.8;
+      }
+      .lab-screen .pairs,
+      .lab-screen .odds {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 6px;
+        font-size: 11px;
+      }
+      .lab-screen .pair {
+        display: inline-flex;
+        gap: 2px;
+      }
+      .lab-screen .chip {
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 12px;
+        height: 15px;
+        border-radius: 3px;
+        border: 2px solid transparent;
+        background: var(--c);
+        color: #1c1430;
+        font-size: 8px;
+        font-weight: 700;
+      }
+      .lab-screen .chip.plan {
+        width: auto;
+        padding: 0 2px;
+      }
+      .lab-screen .chip.dominant {
+        border-color: #fff;
+      }
+      .lab-screen .chip.recessive {
+        background: transparent;
+        border-color: var(--c);
+        color: var(--c);
+      }
+      .lab-screen .pairs .value,
+      .lab-screen .odds .value {
+        opacity: 0.75;
+        white-space: nowrap;
+      }
+      .lab-screen .histogram {
+        display: flex;
+        align-items: flex-end;
+        gap: 1px;
+        width: 60px;
+        height: 16px;
+        border-bottom: 1px solid #ffffff30;
+      }
+      .lab-screen .histogram .column {
+        flex: 1;
         background: #8ffff0;
+        border-radius: 1px 1px 0 0;
+      }
+      .lab-screen .outcome {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+      }
+      .lab-screen .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin: 10px 0 0;
+        font-size: 11px;
+        opacity: 0.75;
+      }
+      .lab-screen .legend .item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
       }
       .pause-screen kbd {
         display: inline-block;

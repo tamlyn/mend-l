@@ -86,7 +86,7 @@ const STEPS: Step[] = [
   },
   {
     id: 'scan',
-    text: 'The lab has given you a scanner. Point at a plant and hold {F} to read its genome. Until then, all you know about a plant is its name.',
+    text: "The lab has given you a scanner. Point at a plant to read its traits, and press {F} to keep its genome in the lab's bank.",
     ready: (w) => w.chapter > 1,
     done: (w) => w.tally.scanned > 0,
   },
@@ -98,9 +98,15 @@ const STEPS: Step[] = [
   },
   {
     id: 'cross',
-    text: 'Take the pollen back to the lab and click the lab to open it. Plant a seed on one of its beds with the pollen, and the grow ray will have a head of hybrid seeds ready in seconds.',
+    text: "Take the pollen back to the lab and click the lab to open it. Plant a seed on one of its beds with the pollen, and the grow ray will have a head of seeds ready in seconds. The lab's primer explains how genes are passed on.",
     ready: (w) => w.chapter > 1 && w.carrying,
     done: (w) => w.tally.crossed > 0,
+  },
+  {
+    id: 'places',
+    text: "Some places are too dry, hot, cold or high for your plants, and they'll wither there. Point at bare ground to read it, and press {Tab} to see where the harsh places are.",
+    ready: (w) => w.chapter > 1,
+    done: (_, shown) => shown > 15,
   },
   {
     id: 'bank',

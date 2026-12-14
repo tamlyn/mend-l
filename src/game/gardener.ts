@@ -2,7 +2,8 @@ import { Color, Raycaster, Sphere, Vector2, Vector3, type Camera } from 'three';
 import type { Input } from '../core/input';
 import { CursorRing, GrowBeam, grownFraction, plantCenter } from '../render/gardenView';
 import { plantColors } from '../render/plants';
-import { footprintOf, type Garden, type Plant } from '../sim/garden';
+import { CONDITION_NAMES, CONDITIONS, TOO, type Conditions } from '../sim/climate';
+import { footprintOf, struggles, withers, type Garden, type Plant } from '../sim/garden';
 import type { Payload } from '../sim/pods';
 import type { Ecosystem } from '../sim/ecosystem';
 import type { Seed, SeedLibrary } from '../sim/library';
@@ -32,8 +33,8 @@ export const BEAM_BOOST = 40;
 const ACTIONABLE_BIAS = 0.5;
 /** kinds of pollen the canister holds at once */
 export const CANISTER = 4;
-/** seconds the scanner takes to read a plant's genome */
-const SCAN_TIME = 2.5;
+/** a plant that would vigour this much or more in a place is said to thrive there */
+const THRIVES = 1.1;
 /** how high the middle of the lab is above the ground, and how far round it the pointer counts as on it, in metres */
 const LAB_CENTER = 1.2;
 const LAB_SIZE = 2.8;
@@ -43,6 +44,7 @@ const INVALID = new Color('#ff8a8a');
 const HARVEST = new Color('#f6d27a');
 const POLLEN = new Color('#ffb8e8');
 const SCAN = new Color('#8ffff0');
+const WARN = new Color('#ffc46a');
 const NEUTRAL = new Color('#ffffff');
 
 interface Target {
@@ -69,8 +71,9 @@ export class Gardener {
   onOpenLab: () => void = () => {};
   private readonly raycaster = new Raycaster();
   private readonly lab: Sphere;
-  /** the plant the scanner is reading, and for how long it has been */
-  private scanning: { plant: Plant; time: number } | null = null;
+  private readonly conditions: Conditions = { dry: 0, hot: 0, frost: 0, thin: 0 };
+  /** what the scan card shows when pointing at the ground */
+  private ground: ScanInfo | null = null;
   /** ran dry and hasn't yet recharged to RECOVERED */
   private depleted = false;
   /** species already announced */
@@ -124,7 +127,6 @@ export class Gardener {
 
   /** stops pointing at anything, while the player's attention is on a screen */
   idle(): void {
-    this.scanning = null;
     this.cursor.hide();
     this.beam.hide();
     this.robot.lookTarget = null;
@@ -171,9 +173,9 @@ export class Gardener {
     this.robot.lookTarget = target && target.point.distanceTo(this.robot.position) < REACH * 2 ? target.point : null;
     this.beam.hide();
     this.cursor.hide();
+    this.ground = null;
     let hint: string | null = null;
 
-    if (!target?.plant) this.scanning = null;
     if (target?.lab) {
       hint = this.aimAtLab(input);
     } else if (target?.plant) {
@@ -183,11 +185,11 @@ export class Gardener {
     }
 
     this.hud.setHint(hint);
-    this.hud.setPollen(this.pollen.map((p) => ({ name: this.nameOf(p.species), color: petalColor(p.genome) })));
+    this.hud.setPollen(this.pollen.map((p) => ({ name: this.nameOf(p.species), color: petalColor(p.genome.traits) })));
     const newest = this.pollen.at(-1);
-    this.robot.setCanister(newest ? plantColors(newest.genome).petal : null);
+    this.robot.setCanister(newest ? plantColors(newest.genome.traits).petal : null);
     this.hud.setEnergy(this.energy / MAX_ENERGY);
-    this.hud.setScan(target?.plant ? this.scanOf(target.plant) : null);
+    this.hud.setScan(target?.plant ? this.scanOf(target.plant) : this.ground);
   }
 
   private aimAtLab(input: Input): string {
@@ -204,11 +206,10 @@ export class Gardener {
     const harvestable = this.harvestable(p);
     const gatherable = this.gatherable(p);
     const radius = Math.max(0.5, p.footprint * grownFraction(p.growth));
-    const scanning = this.scan(p, reachable && input.held('KeyF'), dt);
-    const color = scanning !== null ? SCAN : harvestable ? HARVEST : gatherable ? POLLEN : NEUTRAL;
+    const color = harvestable ? HARVEST : gatherable ? POLLEN : NEUTRAL;
     this.cursor.show(p.position, p.dir, radius, color, reachable ? 0.9 : 0.35);
+    if (this.labFound && input.pressed('KeyF')) this.bank(p);
     if (!reachable) return 'Too far away';
-    if (scanning !== null) return `Scanning… ${Math.floor(scanning * 100)}%`;
 
     if (harvestable && input.pressed('Mouse0')) {
       this.harvest(p);
@@ -226,27 +227,16 @@ export class Gardener {
     }
     if (harvestable) return `Click to harvest ${p.seeds} seed${p.seeds === 1 ? '' : 's'}`;
     if (gatherable) return this.carrying(p) ? 'Carrying its pollen' : 'Click to collect pollen';
-    if (this.labFound && !this.eco.lab.isScanned(p.genome)) return 'Hold F to scan its genome';
+    if (this.labFound && !this.eco.lab.isScanned(p.genome)) return 'Press F to keep its genome in the lab';
     return this.exhausted ? 'Out of energy' : 'Hold right mouse to grow';
   }
 
-  /**
-   * Reads a plant's genome while F is held on it, into the lab's bank.
-   * @returns how far through it is, or null when not scanning
-   */
-  private scan(p: Plant, holding: boolean, dt: number): number | null {
-    if (!holding || !this.labFound || this.eco.lab.isScanned(p.genome)) {
-      this.scanning = null;
-      return null;
-    }
-    if (this.scanning?.plant !== p) this.scanning = { plant: p, time: 0 };
-    this.scanning.time += dt;
-    if (this.scanning.time < SCAN_TIME) return this.scanning.time / SCAN_TIME;
+  /** sends a plant's genome to the lab's bank, which the scanner reads at a glance */
+  private bank(p: Plant): void {
+    if (this.eco.lab.isScanned(p.genome)) return;
     this.eco.lab.scan({ species: p.species, genome: p.genome });
-    this.scanning = null;
     this.tally.scanned++;
-    this.hud.toast(`Scanned a ${this.nameOf(p.species)} genome`);
-    return null;
+    this.hud.toast(`Kept a ${this.nameOf(p.species)} genome in the lab's bank`);
   }
 
   private harvest(p: Plant): void {
@@ -292,6 +282,7 @@ export class Gardener {
   private aimAtGround(point: Vector3, input: Input): string | null {
     const dir = _d.copy(point).normalize();
     const normal = this.planet.surfaceNormal(dir, _n);
+    if (this.labFound) this.ground = this.groundOf(dir);
     const selected = this.selected;
     const seed = selected === null ? undefined : this.library.peek(selected);
     if (selected === null || !seed) {
@@ -300,7 +291,9 @@ export class Gardener {
     }
     const reachable = point.distanceTo(this.robot.position) < REACH;
     const problem = reachable ? this.garden.blocked(dir, seed) : 'Too far away';
-    this.cursor.show(point, normal, footprintOf(seed), problem ? INVALID : VALID, problem ? 0.45 : 0.9);
+    const prospects = this.garden.prospects(seed.traits, dir);
+    const warning = struggles(prospects.stress);
+    this.cursor.show(point, normal, footprintOf(seed.traits), problem ? INVALID : warning ? WARN : VALID, problem ? 0.45 : 0.9);
     if (problem) return problem;
 
     if (input.pressed('Mouse0')) {
@@ -308,7 +301,23 @@ export class Gardener {
       if (taken && this.garden.plant(taken, dir)) this.tally.planted++;
       return null;
     }
-    return `Click to plant ${this.nameOf(selected)}`;
+    const name = this.nameOf(selected);
+    const too = prospects.harshest && TOO[prospects.harshest];
+    if (withers(prospects.stress)) return `Click to plant ${name}, but it's ${too} here: it would die`;
+    if (warning) return `Click to plant ${name}, but it's ${too} here: it would struggle`;
+    if (prospects.vigour >= THRIVES) return `Click to plant ${name}. It would thrive here`;
+    return `Click to plant ${name}`;
+  }
+
+  /** the conditions where the pointer is, on the same scale as what plants cope with */
+  private groundOf(dir: Vector3): ScanInfo {
+    const c = this.eco.climate.at(dir, this.conditions);
+    const harsh = CONDITIONS.filter((k) => c[k] >= 0.15).map((k) => TOO[k]);
+    return {
+      name: 'Ground',
+      status: harsh.length ? `Hard to grow in: ${harsh.join(', ')}` : 'Mild: anything grows here',
+      traits: CONDITIONS.map((k) => [CONDITION_NAMES[k], c[k], `${Math.round(c[k] * 100)}%`]),
+    };
   }
 
   /** the plant or ground point under the pointer */
@@ -352,15 +361,15 @@ export class Gardener {
     }
     if (this.selected === null || this.library.count(this.selected) === 0) this.selected = stocked[0]?.id ?? null;
     this.hud.setHotbar(
-      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: leafColor(s.genome) })),
+      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: leafColor(s.genome.traits) })),
       this.selected,
     );
   }
 
-  /** what's known about a plant: just its name and how it's doing, until its genome is scanned */
+  /** what's known about a plant: its name and how it's doing, and once the lab is found, its traits */
   private scanOf(p: Plant): ScanInfo {
-    const g = p.genome;
-    const status = {
+    const g = p.genome.traits;
+    const phase = {
       growing: `Growing · ${Math.floor(p.growth * 100)}%`,
       resting: 'Mature',
       flowering: p.pollen ? `Flowering · pollinated` : 'Flowering',
@@ -368,12 +377,20 @@ export class Gardener {
         p.seeds > 0
           ? `Gone to seed · ${p.seeds} ${p.pollen ? 'hybrid ' : ''}seed${p.seeds === 1 ? '' : 's'}`
           : 'Mature',
+      dead: 'Dead',
     }[p.phase];
-    const scanned = this.labFound && this.eco.lab.isScanned(g);
+    const too = p.harshest && TOO[p.harshest];
+    const place = withers(p.stress)
+      ? `withering, ${too}`
+      : struggles(p.stress)
+        ? `struggling, ${too}`
+        : p.vigour >= THRIVES
+          ? 'thriving'
+          : null;
     return {
       name: this.nameOf(p.species),
-      status,
-      traits: scanned ? SHOWN_TRAITS.map((c) => [c.label, g[c.trait], c.text(g)]) : [],
+      status: place ? `${phase} · ${place}` : phase,
+      traits: this.labFound ? SHOWN_TRAITS.map((c) => [c.label, g[c.trait], c.text(g[c.trait])]) : [],
     };
   }
 }

@@ -49,11 +49,11 @@ export class SeedLibrary {
     return this.seeds.get(species)?.[0];
   }
 
-  save(): [species: number, genomes: number[][]][] {
+  save(): [species: number, genomes: string[]][] {
     return [...this.seeds].map(([species, genomes]) => [species, genomes.map(encodeGenome)]);
   }
 
-  load(saved: [species: number, genomes: number[][]][]): void {
+  load(saved: [species: number, genomes: string[]][]): void {
     this.seeds.clear();
     for (const [species, genomes] of saved) this.seeds.set(species, genomes.map(decodeGenome));
   }

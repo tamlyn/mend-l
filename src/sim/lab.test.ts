@@ -48,10 +48,10 @@ describe('Lab', () => {
     expect(stageOf(lab.beds[0]!)).toEqual({ growth: 1, bloom: 1, seeded: true });
 
     const out = lab.collect(0);
-    expect(out).toHaveLength(seedsPerHead(starter.genome));
+    expect(out).toHaveLength(seedsPerHead(starter.genome.traits.seedCount));
     expect(lab.beds[0]).toBeNull();
     expect(library.count(0)).toBe(1 + out.filter((s) => s.species === 0).length);
-    for (const s of out) expect(bodyPlan(s.genome)).toBe(bodyPlan(starter.genome));
+    for (const s of out) expect(bodyPlan(s.genome.traits)).toBe(bodyPlan(starter.genome.traits));
     const bred = taxonomy.species.slice(2);
     expect(bred.length).toBeGreaterThan(0);
     for (const s of bred) expect(s.parents).toEqual([0, 1]);

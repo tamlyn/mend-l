@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
 import type { Sound } from '../audio/sound';
 import type { Input } from '../core/input';
+import { CONDITION_COLORS } from '../render/planetMesh';
 import { podHead } from '../render/podView';
+import { CONDITION_NAMES, CONDITIONS } from '../sim/climate';
 import type { Sky } from '../render/sky';
 import type { Ecosystem } from '../sim/ecosystem';
 import { encodeGenome } from '../sim/genome';
@@ -91,7 +93,7 @@ export class Session {
     this.saving = parts.saving;
     this.lastPod = parts.eco.pods.pods.at(-1)?.id ?? -1;
     this.menu = new PauseMenu(parts.sound, () => this.setModal(null), () => this.newGame());
-    this.lab = new LabPanel(parts.eco, parts.gardener, () => this.setModal(null));
+    this.lab = new LabPanel(parts.eco, parts.gardener, () => this.setModal(null), parts.saving);
     parts.gardener.onOpenLab = () => this.setModal('lab');
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.save());
     addEventListener('pagehide', () => this.save());
@@ -144,7 +146,8 @@ export class Session {
     else if (input.pressed('KeyG') && this.modal !== 'menu' && this.parts.eco.chapter > 1) this.setModal(this.modal ? null : 'lab');
     const turn = this.paused ? 0 : this.play(dt);
     if (this.modal === 'lab') this.lab.update();
-    hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null);
+    const key = this.parts.eco.chapter > 1 ? CONDITIONS.map((c) => ({ label: CONDITION_NAMES[c], color: CONDITION_COLORS[c] })) : [];
+    hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null, key);
     return turn;
   }
 
@@ -289,7 +292,7 @@ export class Session {
   private goal(): string {
     return this.parts.eco.chapter === 1
       ? 'Climb out of the crater. The landslide is too loose to climb, but roots bind loose ground: plant your way up it.'
-      : 'Bring the whole planet back to life, with plant cover, plenty of species and animals.';
+      : 'Bring the whole planet back to life, with plant cover, plenty of species and animals. Some places are too harsh for most plants: breed ones that cope.';
   }
 
   private labFound(): void {
@@ -297,7 +300,8 @@ export class Session {
       'Found',
       'The genome lab',
       [
-        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants' genomes, and its beds can grow a seed in seconds and dust it with pollen you bring back.",
+        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants and the ground, and its beds can grow a seed in seconds and dust it with pollen you bring back.",
+        'Beyond the crater, some places are too dry, hot, cold or high for your plants. Plants that can\'t cope there wither and die. The lab can breed ones that can.',
         'Beyond the crater, the whole planet is waiting.',
       ],
       [{ text: 'Carry on', primary: true }],

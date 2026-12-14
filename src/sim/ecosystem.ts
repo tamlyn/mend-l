@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
+import { Climate } from './climate';
 import { Fauna, type FaunaSave } from './fauna';
 import { Garden, type PlantSave } from './garden';
 import { Lab, type LabSave } from './lab';
@@ -27,7 +28,7 @@ const LAB_REACH = 3;
 export interface EcosystemSave {
   species: SpeciesSave[];
   plants: PlantSave[];
-  library: [species: number, genomes: number[][]][];
+  library: [species: number, genomes: string[]][];
   lab: LabSave;
   /** the life field's samples as base64 float32s */
   life: string;
@@ -42,6 +43,7 @@ export interface EcosystemSave {
  */
 export class Ecosystem {
   readonly planet: Planet;
+  readonly climate: Climate;
   readonly taxonomy = new Taxonomy();
   readonly garden: Garden;
   readonly library: SeedLibrary;
@@ -60,7 +62,8 @@ export class Ecosystem {
     firstPod?: number,
   ) {
     this.planet = new Planet(seed);
-    this.garden = new Garden(this.planet, new Rng(seed ^ 0x9a4d), this.taxonomy);
+    this.climate = new Climate(this.planet);
+    this.garden = new Garden(this.planet, this.climate, new Rng(seed ^ 0x9a4d), this.taxonomy);
     this.library = new SeedLibrary(this.taxonomy);
     this.lab = new Lab(this.taxonomy, this.library, new Rng(seed ^ 0x1ab5), this.planet.basin.beds.length);
     this.life = new LifeField(this.planet);

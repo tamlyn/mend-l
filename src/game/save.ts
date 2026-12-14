@@ -1,7 +1,7 @@
 import type { EcosystemSave } from '../sim/ecosystem';
 
 /** bump when the shape changes; older saves are then ignored */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface GameSave {
   version: number;
@@ -10,7 +10,7 @@ export interface GameSave {
   won: boolean;
   energy: number;
   /** the pollen in the robot's canister */
-  pollen: [species: number, genome: number[]][];
+  pollen: [species: number, genome: string][];
   timeOfDay: number;
   robot: { dir: number[]; heading: number[] };
   eco: EcosystemSave;

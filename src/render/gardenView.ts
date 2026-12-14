@@ -12,11 +12,15 @@ import {
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { mix32 } from '../core/Seed';
-import type { Garden, Plant } from '../sim/garden';
+import { struggles, type Garden, type Plant } from '../sim/garden';
 import { PlantRenderer, type PlantHandle } from './plants';
 
 /** seconds for a plant's flowers to open */
 const BLOOM_TIME = 4;
+/** how pale a plant that struggles in its place looks, on the scale of `wilt` */
+const STRUGGLING_WILT = 0.45;
+/** how much of its size a plant has lost by the time it withers away */
+const WITHERED_SHRINK = 0.5;
 
 /**
  * Roughly how much of its mature size a plant shows at a growth level, for
@@ -34,21 +38,35 @@ export class GardenView {
   readonly object = new Group();
   private readonly renderer = new PlantRenderer(this.object);
   private readonly drawn = new Map<number, { handle: PlantHandle; key: string }>();
+  private deaths = 0;
 
   sync(garden: Garden): void {
+    if (garden.deaths !== this.deaths) this.dropDead(garden);
     for (const p of garden.plants) {
       let entry = this.drawn.get(p.id);
       if (!entry) {
-        entry = { handle: this.renderer.add(p.genome, plantMatrix(p, _m)), key: '' };
+        entry = { handle: this.renderer.add(p.genome.traits, plantMatrix(p, _m)), key: '' };
         this.drawn.set(p.id, entry);
       }
-      const growth = Math.round(p.growth * 500) / 500;
+      const health = Math.round(p.health * 50) / 50;
+      const growth = Math.round(p.growth * (1 - (1 - health) * WITHERED_SHRINK) * 500) / 500;
       const seeded = p.phase === 'seeding' && p.seeds > 0;
       const bloom = seeded ? 1 : p.phase === 'flowering' ? Math.round(Math.min(1, p.phaseTime / BLOOM_TIME) * 20) / 20 : 0;
-      const key = `${growth}:${bloom}:${seeded}`;
+      const key = `${growth}:${bloom}:${seeded}:${health}`;
       if (key === entry.key) continue;
       entry.key = key;
-      this.renderer.update(entry.handle, growth, bloom, seeded);
+      const wilt = Math.max(struggles(p.stress) ? STRUGGLING_WILT : 0, 1 - health);
+      this.renderer.update(entry.handle, growth, bloom, seeded, wilt);
+    }
+  }
+
+  private dropDead(garden: Garden): void {
+    this.deaths = garden.deaths;
+    const living = new Set(garden.plants.map((p) => p.id));
+    for (const [id, entry] of this.drawn) {
+      if (living.has(id)) continue;
+      this.renderer.remove(entry.handle);
+      this.drawn.delete(id);
     }
   }
 

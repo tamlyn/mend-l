@@ -1,5 +1,5 @@
 import { CATALOGUE } from './catalogue';
-import { bodyPlan, decodeGenome, distance, encodeGenome, type BodyPlan, type Genome } from './genome';
+import { bodyPlan, decodeGenome, distance, encodeGenome, type BodyPlan, type Genome, type Traits } from './genome';
 
 export interface Species {
   id: number;
@@ -12,7 +12,7 @@ export interface Species {
 
 export interface SpeciesSave {
   name: string;
-  genome: number[];
+  genome: string;
   parents?: [number, number];
 }
 
@@ -36,13 +36,13 @@ export class Taxonomy {
     let best: Species | null = null;
     let bestDist = SPECIES_RADIUS;
     for (const s of this.species) {
-      const d = distance(genome, s.genome);
+      const d = distance(genome.traits, s.genome.traits);
       if (d < bestDist) {
         best = s;
         bestDist = d;
       }
     }
-    return best ?? this.found(nameFor(genome, this.taken()), genome);
+    return best ?? this.found(nameFor(genome.traits, this.taken()), genome);
   }
 
   save(): SpeciesSave[] {
@@ -78,7 +78,7 @@ const NOUNS: Record<BodyPlan, [short: string, tall: string]> = {
  * A descriptive name, such as "Amber spike" or "Glow rose tree", so the
  * name hints at what the plant looks like.
  */
-export function nameFor(g: Genome, taken: Set<string>): string {
+export function nameFor(g: Traits, taken: Set<string>): string {
   const noun = NOUNS[bodyPlan(g)][g.height < 0.5 ? 0 : 1];
   const color = hueWord(g.foliageHue);
   const flower = `${hueWord(g.flowerHue)}-flowered`;
@@ -88,6 +88,10 @@ export function nameFor(g: Genome, taken: Set<string>): string {
     g.height < 0.15 && 'dwarf',
     g.nectar > 0.75 && 'honey',
     g.spread > 0.8 && 'drift',
+    g.frost > 0.6 && 'frost',
+    g.drought > 0.6 && 'sand',
+    g.heat > 0.6 && 'ember',
+    g.altitude > 0.6 && 'cloud',
   ].filter((w): w is string => !!w);
 
   const candidates = [

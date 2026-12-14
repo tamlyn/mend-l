@@ -9,7 +9,7 @@ const CONTROLS: [keys: string, action: string][] = [
   ['Click', 'Plant, harvest or collect pollen'],
   ['Right mouse', 'Hold to beam energy into a plant'],
   ['1–9', 'Pick seeds'],
-  ['F', 'Hold on a plant to scan its genome'],
+  ['F', "Keep a plant's genome in the lab's bank"],
   ['G', 'Genome lab'],
   ['Q/E', 'Turn the view, or middle-drag'],
   ['Scroll', 'Zoom in and out'],

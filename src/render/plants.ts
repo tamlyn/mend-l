@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cross, luminance, mix, positionGeometry, saturate, select, vec3 } from 'three/tsl';
-import type { Genome } from '../sim/genome';
+import type { Traits } from '../sim/genome';
 import { fibonacciSphere } from '../sim/planet';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessHere } from './world';
@@ -26,7 +26,7 @@ export interface PlantColors {
 }
 
 /** Saturation and lightness are fixed per role so any hue sits in the palette. */
-export function plantColors(g: Genome): PlantColors {
+export function plantColors(g: Traits): PlantColors {
   return {
     foliage: new Color().setHSL(g.foliageHue, 0.42, 0.5),
     accent: new Color().setHSL(g.accentHue, 0.55, 0.62),
@@ -132,6 +132,8 @@ export class PlantBatch {
   private flowers: Mesh<InstancedBufferGeometry>;
   private capacity = 0;
   private count = 0;
+  /** slots of plants that have gone, to reuse before growing */
+  private readonly free: number[] = [];
   /** round every plant fully grown, for frustum culling, which three does from the geometry's bounds */
   private readonly bounds = new Sphere();
   /** how far from its base a mature plant of this shape reaches, at unit size */
@@ -152,8 +154,8 @@ export class PlantBatch {
   }
 
   add(matrix: Matrix4, colors: PlantColors): number {
-    if (this.count === this.capacity) this.grow(this.capacity * 2);
-    const i = this.count++;
+    if (this.free.length === 0 && this.count === this.capacity) this.grow(this.capacity * 2);
+    const i = this.free.pop() ?? this.count++;
     matrix.decompose(_p, _q, _s);
     this.bounds.union(_sphere.set(_p, this.reach * _s.x));
     this.lowest = Math.min(this.lowest, _p.length());
@@ -168,15 +170,26 @@ export class PlantBatch {
     return i;
   }
 
+  /** hides a plant that has gone, and frees its slot */
+  remove(i: number): void {
+    for (const mesh of [this.body, this.flowers]) set(mesh, i, 'iPlace', [0, 0, 0, 0]);
+    this.free.push(i);
+  }
+
   /**
    * @param growth from 0 as a seed to 1 when mature
    * @param bloom how open its flowers or seed head are, from 0 to 1
+   * @param wilt how sickly it looks, from 0 when healthy to 1 when all but dead
    */
-  update(i: number, growth: number, bloom: number, seeded: boolean, colors: PlantColors): void {
-    set(this.body, i, 'iAccent', [...colors.accent.toArray(), growth]);
-    set(this.flowers, i, 'iAccent', [...colors.accent.toArray(), bloom]);
+  update(i: number, growth: number, bloom: number, seeded: boolean, colors: PlantColors, wilt: number): void {
+    const foliage = _f.copy(colors.foliage).lerp(WILTED, wilt * 0.8);
+    const accent = _a.copy(colors.accent).lerp(WILTED, wilt * 0.8);
+    const glow = colors.glow * (1 - wilt);
+    for (const mesh of [this.body, this.flowers]) set(mesh, i, 'iFoliage', [...foliage.toArray(), glow]);
+    set(this.body, i, 'iAccent', [...accent.toArray(), growth]);
+    set(this.flowers, i, 'iAccent', [...accent.toArray(), bloom]);
     const petal = seeded ? SEED_COLOR : colors.petal;
-    set(this.flowers, i, 'iPetal', [...petal.toArray(), seeded ? 0.6 : colors.glow]);
+    set(this.flowers, i, 'iPetal', [...petal.toArray(), seeded ? 0.6 : glow]);
   }
 
   /**
@@ -260,20 +273,24 @@ export class PlantRenderer {
   constructor(private readonly parent: Object3D) {}
 
   /** @param matrix places the plant; it stays put */
-  add(genome: Genome, matrix: Matrix4): PlantHandle {
-    const key = `${shapeKey(shapeOf(genome))}|${this.regionOf(_v.setFromMatrixPosition(matrix))}`;
+  add(traits: Traits, matrix: Matrix4): PlantHandle {
+    const key = `${shapeKey(shapeOf(traits))}|${this.regionOf(_v.setFromMatrixPosition(matrix))}`;
     let batch = this.batches.get(key);
     if (!batch) {
-      batch = new PlantBatch(plantGeometry(genome), this.parent);
+      batch = new PlantBatch(plantGeometry(traits), this.parent);
       this.batches.set(key, batch);
     }
-    const colors = plantColors(genome);
+    const colors = plantColors(traits);
     return { batch, slot: batch.add(matrix, colors), colors };
   }
 
   /** see PlantBatch.update */
-  update(h: PlantHandle, growth: number, bloom: number, seeded: boolean): void {
-    h.batch.update(h.slot, growth, bloom, seeded, h.colors);
+  update(h: PlantHandle, growth: number, bloom: number, seeded: boolean, wilt = 0): void {
+    h.batch.update(h.slot, growth, bloom, seeded, h.colors, wilt);
+  }
+
+  remove(h: PlantHandle): void {
+    h.batch.remove(h.slot);
   }
 
   /** see PlantBatch.cull */
@@ -324,6 +341,10 @@ function extent(geo: BufferGeometry): number {
 
 /** seed heads replace the petals once a plant has gone to seed */
 const SEED_COLOR = new Color('#f4e6c0');
+/** what a plant fades towards as it wilts */
+const WILTED = new Color('#a08a6a');
+const _f = new Color();
+const _a = new Color();
 const _p = new Vector3();
 const _q = new Quaternion();
 const _s = new Vector3();

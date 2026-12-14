@@ -1,7 +1,8 @@
 /**
  * Debug page: a grid of plants for judging the generators by eye. With
  * `?crosses=1`, each row is a compatible catalogue pair with a brood of
- * their hybrids between them. With `?stages=1`, each row is a catalogue
+ * their seedlings between them: the uniform first generation, then the
+ * second, where the parents' genes are shuffled. With `?stages=1`, each row is a catalogue
  * species growing from seed to flower. `?growth=` sets how grown the
  * other views are.
  */
@@ -14,7 +15,7 @@ import { Post } from './render/post';
 import { forceWild, forcedWildness } from './render/world';
 import { PlantRenderer } from './render/plants';
 import { CATALOGUE } from './sim/catalogue';
-import { BODY_PLANS, compatible, crossover, mutate, randomGenome, type Genome } from './sim/genome';
+import { BODY_PLANS, compatible, cross, randomGenome, type Traits } from './sim/genome';
 
 const SPACING = 7;
 const PER_ROW = 8;
@@ -65,23 +66,24 @@ async function boot(): Promise<void> {
     scene.add(garden);
     const plants = new PlantRenderer(garden);
     const rng = new Rng(seed);
-    const rows: Genome[][] = [CATALOGUE.map((c) => c.genome)];
+    const rows: Traits[][] = [CATALOGUE.map((c) => c.genome.traits)];
     const stages = params.get('stages') === '1';
     if (stages) {
       rows.length = 0;
-      for (const { genome } of CATALOGUE) rows.push(Array.from({ length: PER_ROW }, () => genome));
+      for (const { genome } of CATALOGUE) rows.push(Array.from({ length: PER_ROW }, () => genome.traits));
     } else if (params.get('crosses') === '1') {
       for (const { genome: a } of CATALOGUE) {
         for (const { genome: b } of CATALOGUE) {
           if (a === b || !compatible(a, b)) continue;
-          const brood = Array.from({ length: PER_ROW - 2 }, () => mutate(crossover(a, b, rng), rng, 0.02));
-          rows.push([a, ...brood, b]);
+          const f1 = cross(a, b, rng);
+          const brood = Array.from({ length: PER_ROW - 3 }, () => cross(f1, f1, rng).traits);
+          rows.push([a.traits, f1.traits, ...brood, b.traits]);
         }
       }
     } else {
       for (const plan of BODY_PLANS) {
         const form = (BODY_PLANS.indexOf(plan) + 0.5) / BODY_PLANS.length;
-        rows.push(Array.from({ length: PER_ROW }, () => ({ ...randomGenome(rng), form })));
+        rows.push(Array.from({ length: PER_ROW }, () => ({ ...randomGenome(rng).traits, form })));
       }
     }
     const m = new Matrix4();

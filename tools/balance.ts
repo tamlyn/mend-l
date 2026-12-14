@@ -21,7 +21,8 @@ import { Vector3 } from 'three';
 import { Rng } from '../src/core/Seed';
 import { Ecosystem } from '../src/sim/ecosystem';
 import { compatible } from '../src/sim/genome';
-import type { Plant } from '../src/sim/garden';
+import { CONDITIONS } from '../src/sim/climate';
+import { struggles, type Plant } from '../src/sim/garden';
 import { tangentOf } from '../src/sim/planet';
 import { grip } from '../src/sim/traction';
 import { SAVE_VERSION, type GameSave } from '../src/game/save';
@@ -39,6 +40,8 @@ const idle = args.includes('--idle');
 const saveTo = args.includes('--save') ? args[args.indexOf('--save') + 1] : undefined;
 
 const DT = 0.5;
+/** a condition this harsh or more counts the ground as harsh in the report */
+const HARSH = 0.5;
 const WALK = 4;
 const REPORT = 5 * 60;
 
@@ -131,18 +134,22 @@ function plantOne(): boolean {
   const counts = census();
   const species = stocked.reduce((a, b) => ((counts.get(a.id) ?? 0) <= (counts.get(b.id) ?? 0) ? a : b));
   const genome = library.peek(species.id)!;
-  // the emptiest of a few spots near the garden's edge
+  // the emptiest of a few spots near the garden's edge, preferring where it
+  // would thrive; a player can see from the hint how a seed would do
   let best: Vector3 | null = null;
-  let bestCrowd = Infinity;
+  let bestScore = Infinity;
   for (let i = 0; i < 8; i++) {
     const near = garden.plants.length ? rng.pick(garden.plants).dir : bot;
     const dir = offset(near, rng.range(3, 9));
     if (garden.blocked(dir, genome)) continue;
+    const { stress, vigour } = garden.prospects(genome.traits, dir);
+    if (struggles(stress)) continue;
     let crowd = 0;
     for (const _ of garden.near(planet.surfacePoint(dir), 6)) crowd++;
-    if (crowd < bestCrowd) {
+    const score = crowd - (vigour - 1) * 20;
+    if (score < bestScore) {
       best = dir;
-      bestCrowd = crowd;
+      bestScore = score;
     }
   }
   if (!best) return false;
@@ -247,12 +254,15 @@ for (let t = 0; t <= minutes * 60; t += DT) {
 }
 if (climbed === null) console.log(`still in the basin after ${minutes} min`);
 console.log(won === null ? `not rewilded after ${minutes} min` : `rewilded after ${(won / 60).toFixed(0)} min`);
-console.log(`moths pollinated ${eco.fauna.pollinated}, hoppers sowed ${eco.fauna.sown}`);
+console.log(`moths pollinated ${eco.fauna.pollinated}, hoppers sowed ${eco.fauna.sown}, ${garden.deaths} plants died`);
+const harsh = garden.plants.filter((p) => CONDITIONS.some((c) => eco.climate.at(p.dir)[c] >= HARSH));
+const hardy = harsh.filter((p) => !struggles(p.stress)).length;
+console.log(`${harsh.length} plants on harsh ground, of which ${hardy} cope; ${garden.plants.filter((p) => struggles(p.stress)).length} struggling anywhere`);
 console.log(`(${((performance.now() - started) / 1000).toFixed(1)} s)`);
 console.log('\nPlants per species');
 for (const [id, n] of [...census()].sort((a, b) => b[1] - a[1])) {
   const s = eco.taxonomy.species[id]!;
-  const g = s.genome;
+  const g = s.genome.traits;
   const traits = `growth ${g.growthRate.toFixed(2)}  spread ${g.spread.toFixed(2)}  seeds ${g.seedCount.toFixed(2)}`;
   console.log(`${String(n).padStart(5)}  ${s.name.padEnd(26)} ${traits}`);
 }

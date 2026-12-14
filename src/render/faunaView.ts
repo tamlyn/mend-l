@@ -135,7 +135,7 @@ export class FaunaView {
 
 /** one of the plant's flowers in world space, picked by `id`, with a little clearance */
 function flowerSite(p: Plant, id: number, out: Vector3): Vector3 {
-  const sites = plantGeometry(p.genome).sites;
+  const sites = plantGeometry(p.genome.traits).sites;
   const site = sites[id % sites.length];
   if (!site) return out.copy(p.position).addScaledVector(p.dir, p.height);
   return out.copy(site).applyMatrix4(plantMatrix(p, _pm)).addScaledVector(p.dir, 0.08);
@@ -147,7 +147,7 @@ const pollenColors = new WeakMap<Genome, Color>();
 function pollenColor(g: Genome): Color {
   let c = pollenColors.get(g);
   if (!c) {
-    c = plantColors(g).petal.multiplyScalar(1.6);
+    c = plantColors(g.traits).petal.multiplyScalar(1.6);
     pollenColors.set(g, c);
   }
   return c;

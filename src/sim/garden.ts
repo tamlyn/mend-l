@@ -1,11 +1,13 @@
 import { Vector3 } from 'three';
 import type { Rng } from '../core/Seed';
-import { blend, compatible, crossover, decodeGenome, encodeGenome, heightFromTrait, mutate, type Genome } from './genome';
+import { harshest, mastery, shortfall, type Climate, type Condition, type Conditions } from './climate';
+import { compatible, cross, decodeGenome, encodeGenome, heightFromTrait, type Genome, type Traits } from './genome';
 import type { Seed } from './library';
 import { tangentOf, type Planet } from './planet';
 import type { Taxonomy } from './species';
 
-export type Phase = 'growing' | 'resting' | 'flowering' | 'seeding';
+/** a plant that has died has left the garden; animals that had it in mind let it go */
+export type Phase = 'growing' | 'resting' | 'flowering' | 'seeding' | 'dead';
 
 export interface Plant {
   readonly id: number;
@@ -33,18 +35,27 @@ export interface Plant {
   dropTimer: number;
   /** the other parent of this cycle's seeds, if it's been pollinated */
   pollen: Genome | null;
+  /** how far short it falls of what its place asks; see `shortfall` */
+  readonly stress: number;
+  /** the condition it copes with least, if it falls short */
+  readonly harshest: Condition | null;
+  /** how much faster it lives and further it spreads, for having a harsh place to itself */
+  readonly vigour: number;
+  /** from 1, falling to 0 as it withers, when it dies */
+  health: number;
 }
 
 export interface PlantSave {
   species: number;
-  genome: number[];
+  genome: string;
   dir: number[];
   growth: number;
   phase: Phase;
   phaseTime: number;
   seeds: number;
   dropTimer: number;
-  pollen: number[] | null;
+  pollen: string | null;
+  health: number;
 }
 
 export const MAX_PLANTS = 16000;
@@ -60,38 +71,49 @@ const KIN_RADIUS = 4;
  * that's already alive. The player can still plant densely by hand.
  */
 const MAX_NEIGHBORS = 4;
-const MUTATION = 0.02;
 /** nothing takes root on ground steeper than this, as rise over run, which keeps the basin's walls bare */
 const MAX_GRADE = 1.5;
+/** a plant this far short of what its place asks, or less, does as well as on mild ground */
+export const COPES = 0.1;
 /**
- * How far each self-sown generation is pulled back towards its species'
- * leader. Without it, mutations random-walk lineages into new species
- * with no help from the player.
+ * Further short than this, a plant withers and dies. Between COPES and this
+ * it struggles: it grows slowly, never flowers and doesn't bring the ground
+ * to life.
  */
-const STABILISING = 0.25;
+export const WITHERS = 0.3;
+/** seconds a plant takes to wither away when it's a whole step short of its place */
+const WITHER_TIME = 30;
+/** how much faster a plant that has mastered a harsh place lives, and how much further it spreads */
+const THRIVING = 0.6;
 
 /** How long each part of the life cycle lasts, in seconds at normal speed. */
-export function timings(g: Genome): { mature: number; rest: number; flower: number; seed: number } {
+export function timings(g: Traits): { mature: number; rest: number; flower: number; seed: number } {
   const slow = 1 - g.growthRate;
   return { mature: 70 + slow * 200, rest: 22 + slow * 45, flower: 40, seed: 30 };
 }
 
-/** how many seeds a plant sets each time it flowers */
-export function seedsPerHead(g: Genome): number {
-  return 1 + Math.round(g.seedCount * 4);
+/** how many seeds a plant sets each time it flowers, for its seed count trait */
+export function seedsPerHead(seedCount: number): number {
+  return 1 + Math.round(seedCount * 4);
 }
 
-/** a seed of seed parent `a` fertilised with pollen parent `b` */
-export function hybrid(a: Genome, b: Genome, rng: Rng): Genome {
-  return mutate(crossover(a, b, rng), rng, MUTATION);
+/** how far a plant drops its seeds on mild ground, in metres, for its spread trait */
+export function spreadRadius(spread: number): number {
+  return 2 + spread * 6;
 }
 
-export function spreadRadius(g: Genome): number {
-  return 2 + g.spread * 6;
-}
-
-export function footprintOf(g: Genome): number {
+export function footprintOf(g: Traits): number {
   return 0.3 + heightFromTrait(g.height) * 0.22;
+}
+
+/** whether a plant this far short of its place struggles, or worse */
+export function struggles(stress: number): boolean {
+  return stress > COPES;
+}
+
+/** whether a plant this far short of its place withers and dies */
+export function withers(stress: number): boolean {
+  return stress > WITHERS;
 }
 
 /**
@@ -102,10 +124,14 @@ export function footprintOf(g: Genome): number {
  */
 export class Garden {
   readonly plants: Plant[] = [];
+  /** how many plants have died, so views know to look for ones to drop */
+  deaths = 0;
   private readonly grid = new Map<string, Plant[]>();
+  private nextId = 0;
 
   constructor(
     private readonly planet: Planet,
+    private readonly climate: Climate,
     private readonly rng: Rng,
     private readonly taxonomy: Taxonomy,
   ) {}
@@ -115,7 +141,7 @@ export class Garden {
     if (this.plants.length >= MAX_PLANTS) return 'The planet is full';
     if (this.planet.rockiness(dir) > 0.45) return 'Too rocky';
     if (this.planet.grade(dir) > MAX_GRADE) return 'Too steep';
-    const foot = footprintOf(genome);
+    const foot = footprintOf(genome.traits);
     const r = this.planet.radius;
     for (const o of this.planet.obstacles) {
       if (o.dir.distanceTo(dir) * r < o.radius + foot) return 'Too rocky';
@@ -142,12 +168,14 @@ export class Garden {
       seeds: p.seeds,
       dropTimer: p.dropTimer,
       pollen: p.pollen && encodeGenome(p.pollen),
+      health: p.health,
     }));
   }
 
   load(saved: PlantSave[]): void {
     this.plants.length = 0;
     this.grid.clear();
+    this.nextId = 0;
     for (const s of saved) {
       const p = this.add({ species: s.species, genome: decodeGenome(s.genome) }, new Vector3().fromArray(s.dir));
       p.growth = s.growth;
@@ -155,20 +183,30 @@ export class Garden {
       p.phaseTime = s.phaseTime;
       p.seeds = s.seeds;
       p.dropTimer = s.dropTimer;
-      p.pollen = s.pollen && decodeGenome(s.pollen);
+      p.pollen = s.pollen ? decodeGenome(s.pollen) : null;
+      p.health = s.health;
     }
   }
 
+  /** how a plant with these traits would do at `dir` */
+  prospects(traits: Traits, dir: Vector3): { stress: number; harshest: Condition | null; vigour: number } {
+    const c = this.climate.at(dir, _c);
+    const stress = shortfall(traits, c);
+    return { stress, harshest: harshest(traits, c), vigour: struggles(stress) ? 1 : 1 + THRIVING * mastery(traits, c) };
+  }
+
   private add(seed: Seed, dir: Vector3): Plant {
-    const footprint = footprintOf(seed.genome);
+    const { traits } = seed.genome;
+    const footprint = footprintOf(traits);
+    const unit = dir.clone().normalize();
     const p: Plant = {
-      id: this.plants.length,
+      id: this.nextId++,
       species: seed.species,
       genome: seed.genome,
-      dir: dir.clone().normalize(),
-      position: this.planet.surfacePoint(dir.clone().normalize()),
+      dir: unit,
+      position: this.planet.surfacePoint(unit),
       footprint,
-      height: heightFromTrait(seed.genome.height),
+      height: heightFromTrait(traits.height),
       growth: 0,
       phase: 'growing',
       phaseTime: 0,
@@ -177,6 +215,8 @@ export class Garden {
       boost: 1,
       dropTimer: 0,
       pollen: null,
+      ...this.prospects(traits, unit),
+      health: 1,
     };
     for (const other of this.near(p.position, CELL - 0.1)) {
       if (other.position.distanceTo(p.position) < (other.footprint + footprint) * 1.6) {
@@ -197,10 +237,14 @@ export class Garden {
    * crowded. Returns the new plant, or null.
    */
   sow(seed: Seed, dir: Vector3): Plant | null {
+    return this.sowable(dir, seed.genome) ? this.add(seed, dir) : null;
+  }
+
+  private sowable(dir: Vector3, genome: Genome): boolean {
     const pos = this.planet.surfacePoint(dir, _p);
     let neighbors = 0;
-    for (const _ of this.near(pos, KIN_RADIUS)) if (++neighbors >= MAX_NEIGHBORS) return null;
-    return this.plant(seed, dir);
+    for (const _ of this.near(pos, KIN_RADIUS)) if (++neighbors >= MAX_NEIGHBORS) return false;
+    return this.blocked(dir, genome) === null;
   }
 
   /** take a seeding plant's seeds and start its cycle again */
@@ -236,10 +280,15 @@ export class Garden {
   update(dt: number): void {
     // plants added this tick wait for the next one
     const count = this.plants.length;
+    let died: Plant[] | null = null;
     for (let i = 0; i < count; i++) {
       const p = this.plants[i] as Plant;
-      const t = timings(p.genome);
-      const step = dt * p.boost;
+      if (withers(p.stress)) {
+        p.health -= (dt * p.stress) / WITHER_TIME;
+        if (p.health <= 0) (died ??= []).push(p);
+      }
+      const t = timings(p.genome.traits);
+      const step = dt * p.boost * pace(p);
       p.boost = 1;
       if (p.phase === 'growing') {
         p.growth = Math.min(1, p.growth + step / (t.mature * (1 + p.crowding * 0.25)));
@@ -247,10 +296,10 @@ export class Garden {
         continue;
       }
       p.phaseTime += step;
-      if (p.phase === 'resting' && p.phaseTime > t.rest) this.enter(p, 'flowering');
+      if (p.phase === 'resting' && p.phaseTime > t.rest && !struggles(p.stress)) this.enter(p, 'flowering');
       else if (p.phase === 'flowering' && p.phaseTime > t.flower) {
         this.enter(p, 'seeding');
-        p.seeds = seedsPerHead(p.genome);
+        p.seeds = seedsPerHead(p.genome.traits.seedCount);
         p.dropTimer = this.dropInterval(p);
       } else if (p.phase === 'seeding') {
         p.dropTimer -= step;
@@ -265,6 +314,20 @@ export class Garden {
         }
       }
     }
+    if (died) for (const p of died) this.remove(p);
+  }
+
+  private remove(p: Plant): void {
+    this.plants.splice(this.plants.indexOf(p), 1);
+    const cell = this.grid.get(cellKey(p.position));
+    cell?.splice(cell.indexOf(p), 1);
+    for (const other of this.near(p.position, CELL - 0.1)) {
+      if (other.position.distanceTo(p.position) < (other.footprint + p.footprint) * 1.6) other.crowding--;
+    }
+    p.phase = 'dead';
+    p.seeds = 0;
+    p.pollen = null;
+    this.deaths++;
   }
 
   /** plants whose centre is within `radius` of `pos` */
@@ -291,13 +354,12 @@ export class Garden {
   }
 
   private dropInterval(p: Plant): number {
-    return timings(p.genome).seed / (2 + Math.round(p.genome.seedCount * 4));
+    return timings(p.genome.traits).seed / (2 + Math.round(p.genome.traits.seedCount * 4));
   }
 
   /** scatter one seed somewhere within the plant's spread radius */
   private drop(p: Plant): void {
-    const seed = this.offspring(p);
-    const dist = this.rng.range(p.footprint * 2, spreadRadius(p.genome));
+    const dist = this.rng.range(p.footprint * 2, spreadRadius(p.genome.traits.spread) * p.vigour);
     const t1 = tangentOf(p.dir, _t1);
     const t2 = _t2.crossVectors(p.dir, t1);
     const a = this.rng.range(0, Math.PI * 2);
@@ -311,27 +373,28 @@ export class Garden {
     const pos = this.planet.surfacePoint(_d, _p);
     let kin = 0;
     for (const other of this.near(pos, KIN_RADIUS)) if (other.species === p.species) kin++;
-    if (kin >= MAX_KIN) return;
-    this.sow(seed, _d);
+    // a seedling's genes cost something to work out, so only for seeds that can grow, judged by the parent's size
+    if (kin >= MAX_KIN || !this.sowable(_d, p.genome)) return;
+    this.add(this.offspring(p), _d);
   }
 
-  /** a hybrid if the plant was pollinated, otherwise a near-copy of its parent */
+  /** a cross if the plant was pollinated, otherwise it pollinates itself */
   private offspring(p: Plant): Seed {
-    let genome: Genome;
-    if (p.pollen) {
-      genome = hybrid(p.genome, p.pollen, this.rng);
-    } else {
-      const leader = this.taxonomy.species[p.species]?.genome ?? p.genome;
-      genome = mutate(blend(p.genome, leader, STABILISING), this.rng, MUTATION);
-    }
+    const genome = cross(p.genome, p.pollen ?? p.genome, this.rng);
     return { species: this.taxonomy.classify(genome).id, genome };
   }
+}
+
+/** how fast a plant lives for how well it suits its place */
+function pace(p: Plant): number {
+  return struggles(p.stress) ? Math.max(0.2, 1 - p.stress * 2) : p.vigour;
 }
 
 function cellKey(p: Vector3): string {
   return `${Math.floor(p.x / CELL)},${Math.floor(p.y / CELL)},${Math.floor(p.z / CELL)}`;
 }
 
+const _c: Conditions = { dry: 0, hot: 0, frost: 0, thin: 0 };
 const _p = new Vector3();
 const _d = new Vector3();
 const _t1 = new Vector3();

@@ -152,3 +152,9 @@
   `equirectUV(dir)` (u = atan2(z, x) / 2π + 0.5, v = asin(y) / π + 0.5) with no flip: row 0 is the south
   pole. `RedFormat` + `UnsignedByteType` is filterable; float textures aren't guaranteed to be.
 
+
+## Vertex colours with a `colorNode` (`render/planetMesh.ts`)
+- `NodeMaterial.setupDiffuseColor` starts from `colorNode` (or the material colour) and, if
+  `vertexColors` is true and the geometry has a `color` attribute, multiplies `vertexColor()` into it.
+  To mix vertex colours with something else yourself, leave `vertexColors` false and read
+  `attribute('color', 'vec3')` in the `colorNode`, or the colour gets multiplied in twice.

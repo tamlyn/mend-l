@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import type { Plant } from './garden';
+import { struggles, type Plant } from './garden';
 import { fibonacciSphere, type Planet } from './planet';
 
 /** square metres of surface per sample, so about one every 2.4 m */
@@ -14,16 +14,18 @@ const ALIVE = 0.5;
 
 /**
  * How far around itself a plant brings the ground to life, in metres. Only
- * mature plants do, so moss spreads a generation behind the plants.
+ * mature plants do, so moss spreads a generation behind the plants, and
+ * only plants that cope with their place, so a harsh place can't be
+ * covered with plants that don't suit it.
  */
 export function lifeReach(p: Plant): number {
-  return p.growth < 1 ? 0 : 2 + p.height * 0.8;
+  return p.growth < 1 || struggles(p.stress) ? 0 : 2 + p.height * 0.8;
 }
 
 /**
  * How alive the ground is, from 0 (dust) to 1 (moss), sampled at points
  * spread evenly over the planet. Plants raise it around them and it never
- * falls, because plants never die. It's what tints the ground and what
+ * falls, even when they die: what they leave behind is soil. It's what tints the ground and what
  * coverage is measured on, so rocky ground, which takes little moss, can't
  * count as covered.
  */

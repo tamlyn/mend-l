@@ -11,7 +11,7 @@ function grown(): Ecosystem {
   const eco = new Ecosystem(1, 5);
   eco.stockStarter();
   const rng = new Rng(3);
-  const spot = eco.planet.flatSpot(eco.planet.rocks[0]!.dir.clone().negate(), new Rng(1));
+  const spot = eco.planet.flatSpot(eco.planet.basin.center, new Rng(1));
   const t1 = tangentOf(spot, new Vector3());
   const t2 = new Vector3().crossVectors(spot, t1);
   for (const c of CATALOGUE) eco.taxonomy.register(c.name, c.genome);
@@ -49,7 +49,8 @@ describe('Ecosystem', () => {
     expect(q.phase).toBe(p.phase);
     expect(q.growth).toBe(p.growth);
     expect(q.position.distanceTo(p.position)).toBeLessThan(0.01);
-    expect(q.genome.height).toBeCloseTo(p.genome.height, 3);
+    expect(q.genome.traits).toEqual(p.genome.traits);
+    expect(q.health).toBe(p.health);
   });
 
   it('carries on growing after loading', () => {

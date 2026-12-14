@@ -11,6 +11,7 @@ interface Crater {
 
 /** upper bound on how far terrain rises above the nominal radius */
 const MAX_ELEVATION = 10;
+const MAX_CRATER_DEPTH = 3.5;
 
 // The basin the robot crash-lands in, in metres across the surface from its
 // centre. Its walls are too steep to climb, except up the landslide.
@@ -91,7 +92,7 @@ export class Planet {
   readonly basin: Basin;
   /** rocks, the lab and its beds */
   readonly obstacles: Obstacle[];
-  private readonly seed: number;
+  readonly seed: number;
   private readonly craters: Crater[];
   private readonly side: Vector3;
 
@@ -116,7 +117,7 @@ export class Planet {
     };
     this.craters = [];
     while (this.craters.length < 7) {
-      const crater = { center: randomDir(rng), size: rng.range(0.08, 0.22), depth: rng.range(1.5, 3.5) };
+      const crater = { center: randomDir(rng), size: rng.range(0.08, 0.22), depth: rng.range(1.5, MAX_CRATER_DEPTH) };
       // keep clear of the basin so its walls stay clean
       if (crater.center.angleTo(center) * radius < crater.size * radius + RIM + 16) continue;
       this.craters.push(crater);
@@ -242,7 +243,8 @@ export class Planet {
     return smoothstep(0.18, 0.4, n) * smoothstep(RIM, RIM + 20, this.basinDistance(dir));
   }
 
-  private elevation(dir: Vector3): number {
+  /** how far the ground is above the nominal radius, in metres */
+  elevation(dir: Vector3): number {
     const s = this.seed;
     let h = fbm3(dir.x * 1.7, dir.y * 1.7, dir.z * 1.7, s, 4) * 2.4;
     h += fbm3(dir.x * 6, dir.y * 6, dir.z * 6, s + 1, 3) * 0.3;
@@ -255,6 +257,22 @@ export class Planet {
       h += c.depth * 0.45 * Math.exp(-((a - 1) * (a - 1)) / 0.04);
     }
     return h + this.basinElevation(dir);
+  }
+
+  /**
+   * How far down into a crater's bowl `dir` is, from 0 at the rim to 1 at
+   * the bottom of the deepest crater, and how close it is to a crater's
+   * raised rim, from 0 to 1.
+   */
+  craterAt(dir: Vector3): { floor: number; rim: number } {
+    let floor = 0;
+    let rim = 0;
+    for (const c of this.craters) {
+      const a = Math.acos(Math.min(1, dir.dot(c.center))) / c.size;
+      if (a < 1) floor = Math.max(floor, (c.depth / MAX_CRATER_DEPTH) * (1 - a * a));
+      rim = Math.max(rim, Math.exp(-((a - 1) * (a - 1)) / 0.02));
+    }
+    return { floor, rim };
   }
 
   /**
@@ -276,7 +294,7 @@ export class Planet {
   }
 
   /** metres across the surface from the basin's centre */
-  private basinDistance(dir: Vector3): number {
+  basinDistance(dir: Vector3): number {
     return Math.acos(Math.min(1, Math.max(-1, dir.dot(this.basin.center)))) * this.radius;
   }
 

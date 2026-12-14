@@ -179,11 +179,22 @@ export class Hud {
     );
   }
 
-  /** what the player is working towards, shown in the planet view; null hides it */
-  setGoal(text: string | null): void {
+  /**
+   * What the player is working towards, shown in the planet view, with a
+   * key to the colours of the overlay; null hides it.
+   */
+  setGoal(text: string | null, key: { label: string; color: string }[] = []): void {
     this.goal.hidden = text === null;
-    if (text === null || this.goal.lastElementChild?.textContent === text) return;
-    this.goal.replaceChildren(el('div', 'label', 'Goal'), el('p', '', text));
+    if (text === null || this.goal.querySelector('p')?.textContent === text) return;
+    const legend = el('div', 'key');
+    for (const k of key) {
+      const swatch = el('span', 'swatch');
+      swatch.style.background = k.color;
+      const item = el('span', 'item');
+      item.append(swatch, k.label);
+      legend.append(item);
+    }
+    this.goal.replaceChildren(el('div', 'label', 'Goal'), el('p', '', text), ...(key.length ? [legend] : []));
   }
 
   get showingCard(): boolean {

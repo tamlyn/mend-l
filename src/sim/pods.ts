@@ -24,7 +24,7 @@ export interface Pod {
 }
 
 type SavedPayload =
-  | { kind: 'seeds'; name: string; genome: number[]; count: number; discovery: boolean }
+  | { kind: 'seeds'; name: string; genome: string; count: number; discovery: boolean }
   | { kind: 'energy'; amount: number };
 
 export interface PodsSave {
@@ -152,7 +152,7 @@ export class Pods {
     const discovery = this.released < (confined ? BASIN_SPECIES : CATALOGUE.length);
     const species = CATALOGUE[discovery ? this.released++ : this.rng.int(this.released)]!;
     // repeat visits bring fresh variation, not more of the same
-    const genome = discovery ? species.genome : mutate(species.genome, this.rng, 0.05);
+    const genome = discovery ? species.genome : mutate(species.genome, this.rng, 0.15);
     return { kind: 'seeds', name: species.name, genome, count: 3 + this.rng.int(3), discovery };
   }
 

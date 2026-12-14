@@ -2,19 +2,20 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
+import { Climate } from './climate';
 import { Fauna } from './fauna';
 import { Garden, type Phase, type Plant } from './garden';
 import { Planet, tangentOf } from './planet';
 import { Taxonomy } from './species';
 
 const planet = new Planet(1);
-const spot = planet.flatSpot(planet.rocks[0]!.dir.clone().negate(), new Rng(1));
+const spot = planet.flatSpot(planet.basin.center, new Rng(1));
 
 /** a disc of mature plants of the given catalogue species, all in one phase */
 function patch(species: number[], count: number, radius: number, phase: Phase): { garden: Garden; plants: Plant[] } {
   const taxonomy = new Taxonomy();
   for (const c of CATALOGUE) taxonomy.register(c.name, c.genome);
-  const garden = new Garden(planet, new Rng(2), taxonomy);
+  const garden = new Garden(planet, new Climate(planet), new Rng(2), taxonomy);
   const rng = new Rng(4);
   const t1 = tangentOf(spot, new Vector3());
   const t2 = new Vector3().crossVectors(spot, t1);

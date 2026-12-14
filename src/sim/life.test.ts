@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from './catalogue';
+import { Climate } from './climate';
 import { Garden } from './garden';
 import { LifeField } from './life';
 import { Planet, randomDir } from './planet';
@@ -8,11 +9,11 @@ import { Taxonomy } from './species';
 import { TARGET_COVERAGE, wildness } from './wildness';
 
 const planet = new Planet(1);
-const spot = planet.flatSpot(planet.rocks[0]!.dir.clone().negate(), new Rng(1));
+const spot = planet.flatSpot(planet.basin.center, new Rng(1));
 
 describe('LifeField', () => {
   it('brings the ground to life around plants, gradually', () => {
-    const garden = new Garden(planet, new Rng(1), new Taxonomy());
+    const garden = new Garden(planet, new Climate(planet), new Rng(1), new Taxonomy());
     garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
     const field = new LifeField(planet);
     const under = field.nearest(spot);
@@ -26,7 +27,7 @@ describe('LifeField', () => {
   });
 
   it('keeps coverage in step with life, and never raises ground past its fertility', () => {
-    const garden = new Garden(planet, new Rng(2), new Taxonomy());
+    const garden = new Garden(planet, new Climate(planet), new Rng(2), new Taxonomy());
     const rng = new Rng(3);
     for (let i = 0; i < 300; i++) {
       const p = garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, randomDir(rng));
@@ -41,7 +42,7 @@ describe('LifeField', () => {
   });
 
   it('settles once a mature plant has brought its ground to life', () => {
-    const garden = new Garden(planet, new Rng(1), new Taxonomy());
+    const garden = new Garden(planet, new Climate(planet), new Rng(1), new Taxonomy());
     garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
     const field = new LifeField(planet);
     for (let t = 0; t < 40; t++) field.update(1, garden.plants);
@@ -51,7 +52,7 @@ describe('LifeField', () => {
   });
 
   it('reports which samples changed', () => {
-    const garden = new Garden(planet, new Rng(1), new Taxonomy());
+    const garden = new Garden(planet, new Climate(planet), new Rng(1), new Taxonomy());
     garden.plant({ species: 0, genome: CATALOGUE[0]!.genome }, spot)!.growth = 1;
     const field = new LifeField(planet);
     field.update(1, garden.plants);

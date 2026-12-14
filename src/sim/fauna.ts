@@ -133,10 +133,10 @@ export class Fauna {
   private attractPollinators(): boolean {
     if (this.flocks.length >= MAX_FLOCKS) return false;
     const p = this.findPlant((p) => {
-      if (p.phase !== 'flowering' || p.genome.nectar < 0.3) return false;
+      if (p.phase !== 'flowering' || p.genome.traits.nectar < 0.3) return false;
       if (this.flocks.some((home) => this.metres(home, p.dir) < FLOCK_SPACING)) return false;
       let nectar = 0;
-      for (const o of this.garden.near(p.position, ATTRACT_RADIUS)) if (o.phase === 'flowering') nectar += o.genome.nectar;
+      for (const o of this.garden.near(p.position, ATTRACT_RADIUS)) if (o.phase === 'flowering') nectar += o.genome.traits.nectar;
       return nectar >= NECTAR_NEEDED;
     });
     if (!p) return false;
@@ -275,13 +275,13 @@ export class Fauna {
     const flowers: Plant[] = [];
     let total = 0;
     for (const p of this.garden.near(this.planet.surfacePoint(m.home, _p), FORAGE_RANGE)) {
-      if (p.phase !== 'flowering' || p === m.last || p.genome.nectar <= 0) continue;
+      if (p.phase !== 'flowering' || p === m.last || p.genome.traits.nectar <= 0) continue;
       flowers.push(p);
-      total += p.genome.nectar;
+      total += p.genome.traits.nectar;
     }
     let pick = this.rng.range(0, total);
     for (const p of flowers) {
-      pick -= p.genome.nectar;
+      pick -= p.genome.traits.nectar;
       if (pick <= 0) return p;
     }
     return flowers.at(-1) ?? null;

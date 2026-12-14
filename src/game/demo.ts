@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Rng } from '../core/Seed';
 import { CATALOGUE } from '../sim/catalogue';
 import type { Garden, Phase } from '../sim/garden';
-import { mutate } from '../sim/genome';
+import { cross } from '../sim/genome';
 import type { SeedLibrary } from '../sim/library';
 import type { Taxonomy } from '../sim/species';
 import { tangentOf } from '../sim/planet';
@@ -28,7 +28,7 @@ export function plantDemo(
     const d = rng.range(3, 16) / radius;
     const dir = center.clone().addScaledVector(t1, Math.cos(a) * d).addScaledVector(t2, Math.sin(a) * d).normalize();
     const species = rng.pick(taxonomy.species);
-    const p = garden.plant({ species: species.id, genome: mutate(species.genome, rng, 0.02) }, dir);
+    const p = garden.plant({ species: species.id, genome: cross(species.genome, species.genome, rng) }, dir);
     if (!p) continue;
     p.phase = rng.pick(phases);
     p.growth = p.phase === 'growing' ? rng.float() : 1;

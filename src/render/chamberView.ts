@@ -83,7 +83,7 @@ export class ChamberView {
         bed.beam.hide();
         continue;
       }
-      const height = heightFromTrait(plant.experiment.seed.genome.height) * grownFraction(growth);
+      const height = heightFromTrait(plant.experiment.seed.genome.traits.height) * grownFraction(growth);
       bed.beam.show(this.emitter, _v.copy(bed.top).addScaledVector(bed.up, height * 0.5), dt);
     }
   }
@@ -95,7 +95,7 @@ export class ChamberView {
     const group = new Group();
     const renderer = new PlantRenderer(group);
     const matrix = _m.compose(bed.top, _q.setFromUnitVectors(_y, bed.up), _s.setScalar(1));
-    bed.plant = { experiment: e, group, renderer, handle: renderer.add(e.seed.genome, matrix), key: '' };
+    bed.plant = { experiment: e, group, renderer, handle: renderer.add(e.seed.genome.traits, matrix), key: '' };
     this.object.add(group);
   }
 }

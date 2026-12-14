@@ -5,7 +5,7 @@ import { Rng } from './core/Seed';
 import { Input } from './core/input';
 import { CameraRig, ZOOM_LEVELS, type ZoomLevel } from './game/cameraRig';
 import { Robot } from './game/robot';
-import { Ground, buildRocks } from './render/planetMesh';
+import { Ground, buildRocks, overlayStrength } from './render/planetMesh';
 import { forceWild, forcedWildness } from './render/world';
 import { LifeMap } from './render/lifeMap';
 import { WreckView } from './render/wreckView';
@@ -16,6 +16,7 @@ import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
 import { Ecosystem } from './sim/ecosystem';
 import { grip } from './sim/traction';
+import { smoothstep } from './sim/planet';
 import { LOCAL_REACH, localWildness } from './sim/wildness';
 import { FaunaView } from './render/faunaView';
 import { Gardener } from './game/gardener';
@@ -34,6 +35,9 @@ import { Sound } from './audio/sound';
 const TITLE_ORBIT = 0.08;
 /** seconds between working out how wild it is round the robot */
 const LOCAL_INTERVAL = 0.25;
+/** camera heights over which the overlay of conditions fades in, in metres */
+const OVERLAY_FROM = 60;
+const OVERLAY_TO = 200;
 
 const params = new URLSearchParams(location.search);
 const hooks = installHooks();
@@ -60,7 +64,7 @@ async function boot(): Promise<void> {
   else eco.stockStarter();
   const { planet, garden, life, fauna, pods } = eco;
   const scene = new Scene();
-  const ground = new Ground(planet, life);
+  const ground = new Ground(planet, life, eco.climate);
   scene.add(ground.mesh, buildRocks(planet));
 
   const traction = (dir: Vector3): number => grip(planet, life, dir);
@@ -212,6 +216,8 @@ async function boot(): Promise<void> {
     around += (aroundTarget - around) * Math.min(1, dt);
     post.setWildness(around);
     rig.update(dt, turn, session.zoomSteps);
+    // the conditions matter once the scanner can read them
+    overlayStrength.value = eco.chapter > 1 && mode === 'play' ? smoothstep(OVERLAY_FROM, OVERLAY_TO, rig.altitude) : 0;
     if (!frozen) sky.advance(worldDt);
     sky.update(robot.position, rig.camera.position, rig.altitude);
     // beyond the fog's far edge, plants are the colour of the fog anyway

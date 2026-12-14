@@ -9,16 +9,16 @@ This plan covers the first version: one planet in two chapters, playable start t
 The seed ship's cargo is scattered: some of it in orbit as a spreading ring of debris that keeps dropping cargo pods, and one big piece, the genome lab, which fell with the robot and came down on the crater's rim. There's no need to explain why the robot gardens. It's a gardening robot. Why the planet died, and where the animals come from, is a mystery to leave for later.
 
 1. **The crater.** The robot lands in a deep basin with walls too steep to climb. One side has collapsed into a landslide of loose rubble, gentler than the walls but too loose for the treads. Roots bind loose ground, so the goal is to plant your way up the landslide. There are no score targets in this chapter. Pods land inside the crater and bring only one new species, so the player learns planting, the grow beam, harvesting and pods with little to juggle. Moths can still arrive and cross plants, which hints at what crossing does before the player can do it themselves.
-2. **The planet.** At the top of the landslide, just over the rim where the player can't miss it, is the ship's genome lab. Finding it gives the robot a scanner for reading plants' genomes, and the lab's beds grow seeds in seconds, dusted with pollen the robot brings back. From here the goal is to rewild the whole planet. Pods land anywhere and bring the rest of the catalogue.
+2. **The planet.** At the top of the landslide, just over the rim where the player can't miss it, is the ship's genome lab. Finding it gives the robot a scanner for reading plants and the ground, and the lab's beds grow seeds in seconds, dusted with pollen the robot brings back. From here the goal is to rewild the whole planet. Pods land anywhere and bring the rest of the catalogue, including hardy plants for the parts of the planet that are hard to grow in.
 
-Where this is heading: parts of the planet will have difficult growing conditions (dry, hot, shady, frosty, high with thin air, and stranger alien ones), and covering them means finding plants with the traits you want and combining them in the lab. Until those conditions exist, the scanner and the lab are the tools for it, and breeding is free-form. The proposal is in `docs/breeding.md`.
+Parts of the planet are dry, hot, frosty or high with thin air, and plants that can't cope there wither and die. Covering them means finding plants with the tolerances you want and breeding them into better plants in the lab, with Mendelian genetics. Steps 1 and 2 of `docs/breeding.md` are built; shade, trade-offs, linkage and alien places are still to come.
 
 ## Pillars
 
 - **You're the accelerant, not the engine.** The ecosystem runs on its own, but slowly, and it stalls without you. Plants only spread a short distance, so they can't cross barren gaps. Left alone, a few varieties take over. The player bridges gaps, brings in diversity and sets up the conditions for the next thing to happen.
 - **Species come from genetics.** Every plant has a genome. Its shape and colour are generated from that genome, and so are its growth rate and spread. Species are groups of similar genomes, not hard-coded types. Crossing two plants produces something new.
 - **The planet shows how you're doing.** There's no HUD progress bar. The world starts muted and dusty, and as it gets wilder it becomes more saturated, more varied and finally psychedelic, with bioluminescent nights under the stars, place by place as each place comes alive. There's no score on screen.
-- **No failure.** Plants don't die. There's gentle pressure on choices (limited energy, limited seeds) but nothing to lose.
+- **Gentle pressure.** Limited energy and seeds, and places that are hard to grow in. Plants die only where they can't cope with their place, and the game always says so before you plant.
 
 ## Look
 
@@ -49,6 +49,7 @@ Reference: `reference/style.png`, a faceted low-poly scene with a purple, teal a
 - Nothing takes root on ground steeper than a grade of 1.5, which keeps plants off the cliffs.
 - The ground height is an analytic function of direction, so ground queries are cheap and need no raycasts against the mesh.
 - A **life field** stored on the planet's vertices. Mature plants raise it around them, and it tints the ground from dust to moss. Growing plants don't, so moss spreads a generation behind the plants, and binding the landslide means waiting for the plants on it to mature. This shows spread visually and costs nothing to run. The first planet is uniformly fertile, so the life field is cosmetic for now. On later planets it can become real soil fertility.
+- **Growing conditions**: four analytic fields over the surface, like the height, each from 0 (mild) to 1 (`sim/climate.ts`). **Dry**: patches of desert from noise, and the rims of craters. **Hot**: a band round the equator (the sun circles the y axis), broken up by noise, and the dark rock round outcrops. **Frost**: the poles and the floors of craters. **Thin air**: the highest ground. Within about 95 m of the basin's centre everything fades to mild, so the start and the lab never ask more than the starter can do. Away from the basin about half the plantable ground is mild. Bare ground is tinted by its conditions (sandy, ruddy, pale, grey).
 - A spatial hash on 3D positions, for neighbour queries such as crowding, pollination range and animal targeting.
 - Day and night: the sun direction rotates around the planet. Starfield skybox. A cycle lasts perhaps 6–8 minutes. Light is worked out per point from that point's own sun height, so one side of the planet is in day and the other in night. The sky follows the sun's height above the planet's visible edge, so the sun sets when it goes behind the planet.
 
@@ -73,7 +74,7 @@ Fixed pitch at each zoom level, following the robot in its local tangent frame. 
 
 - **Close**: for planting, harvesting, collecting pollen and scanning.
 - **Walk**: the default 3/4 view.
-- **Planet**: the camera pulls right out to show the whole globe, and shows the current chapter's goal. Toggle with Tab. Here Q/E and middle-drag swing the camera round the globe, to look over the whole garden.
+- **Planet**: the camera pulls right out to show the whole globe, and shows the current chapter's goal. Once the lab is found, an overlay colours the planet by its conditions, fading in as the camera pulls out, with a key under the goal. Toggle with Tab. Here Q/E and middle-drag swing the camera round the globe, to look over the whole garden.
 
 When the first pod comes down the camera pulls out to the planet view, starting just before the pod comes into that view.
 
@@ -85,25 +86,26 @@ Every action works on what's under the cursor, within reach of the robot. When t
 - **Harvest**: click a plant that has gone to seed to collect its seeds into the library.
 - **Collect pollen** (once the lab is found): click a flowering plant to put its pollen in the robot's canister, which holds four kinds and glows the newest one's colour. Collecting a fifth tips out the oldest. Pollen keeps until it's used in the lab. Nothing is crossed by hand in the field; only moths do that.
 - **Grow**: hold the right mouse button to beam at a plant and speed up its growth. Uses energy. A full bar takes most plants from seed to seed.
-- **Look**: hover over a plant to see its species and growth stage.
-- **Scan** (once the lab is found): hold F on a plant for 2½ seconds to read its genome into the lab's genome bank. From then on, hovering over that plant also shows its key traits. Each plant is scanned on its own, because plants of a species vary and finding the best one is the point.
+- **Look**: hover over a plant to see its species, its growth stage and how it's doing in its place (struggling, withering or thriving).
+- **Scan** (once the lab is found): the scanner is instant. Hovering over a plant shows its key traits and tolerances as bars with numbers, and hovering over bare ground shows that spot's conditions on the same scale. Press F on a plant to keep its genome in the lab's genome bank. With a seed selected, the hint says before planting whether it would struggle, die or thrive there, and the cursor turns amber if it wouldn't cope.
 
 ### The lab
 
 Click the lab when the robot is beside it to open its screen, or press G anywhere. The screen sits down the right-hand side. While it's open the player's controls and the hotbar are put away, but the world carries on, so the beds can be watched growing.
 
 - **The beds**: three raised beds in a row off the end of the lab nearest the landslide, set out when the lab is found. Rocks keep clear of them, and nothing else grows on them.
-- **The bench** (at the lab) pairs a seed parent, any seed in the library, with a pollen parent from the canister. Identical seeds, such as a pod's, share a row. Both are listed with their traits, because the lab sequences whatever is brought to it.
-- **The preview** shows both parents and, for each trait, the range the hybrids can land in. Pairs too different to cross say so, and so does a full set of beds.
+- **The bench** (at the lab) pairs a seed parent, any seed in the library, with a pollen parent from the canister. Identical seeds, such as a pod's, share a row. Both are listed with their traits and tolerances, because the lab sequences whatever is brought to it.
+- **The gene view** shows, for the picked parents, each trait's genes as pairs of chips: coloured by value (or hue), a white rim for dominant, outlined for recessive, plain for blending. With both parents picked it shows the odds for the seedlings: a histogram of every value each trait can take, and the best outcome with its chance as a fraction ("1 in 4"), worked out exactly from every way the genes can pair up. Shape and colours list their outcomes. Pairs too different to cross say so, and so does a full set of beds.
+- **The genetics primer** is six short pages on genes, dominance, the F1 and F2 (with Mendel's 3 : 1), traits set by several genes, and backcrossing a hardy gene into a better plant. It opens by itself the first time the lab does, and a button reopens it.
 - **Planting on a bed** uses up the seed and the pollen. The lab's grow ray, which has power to spare, beams into the plant and takes it from seed to seed head in 15 seconds: it grows for 9, flowers for 3 (dusted with the chosen pollen) and then sets seed. A toast says when a head is ripe. The seeds wait on the bed until they're collected from the screen at the lab, and then go into the library, sorted into species: as many as the plant would set in the field. A species founded by a cross records its parents, which the lab shows under its name. Meanwhile the player can browse, and set up crosses on the other beds.
-- **The genome bank** lists every scanned genome, a row each, so plants can be compared trait by trait.
+- **The genome bank** lists every kept genome, a row each, so plants can be compared trait by trait. Clicking one shows its genes, including recessive ones it carries without showing.
 - The screen teaches itself: it explains the chamber, and says what's missing when there's no pollen, no seed or no pair picked.
 
 ## Plants and genetics
 
 ### Genome
 
-A small vector of numeric traits in [0, 1], roughly:
+A plant's traits are numbers in [0, 1], roughly:
 
 | Group | Traits |
 |---|---|
@@ -111,21 +113,36 @@ A small vector of numeric traits in [0, 1], roughly:
 | Colour | foliage hue, accent hue, flower hue |
 | Flower | flower size, nectar (attracts pollinators) |
 | Life | growth rate, spread radius, seed count, glow |
+| Tolerance | drought, heat, frost, altitude, on the same scale as the conditions they cope with |
 
-The body plan picks a generator, and the remaining traits are its parameters. Starting species and pod species are hand-picked genomes, with a little random variation per seed.
+The body plan picks a generator, and the remaining traits are its parameters.
+
+The traits come from genes (`sim/genome.ts`). The genome is diploid: each trait is set by one to three genes (growth rate by three; height, nectar, spread and seed count by two; the rest by one), and each gene has two copies, one from each parent. Each copy is an allele with a value and a dominance: dominant, recessive or blending. The more dominant copy masks the other, and copies that are equally dominant blend half way (hues the short way round the colour wheel). A body plan never blends: between equals, the earlier plan wins. A trait is the mean of its genes. A genome keeps its genes and the traits worked out from them, and everything that draws or simulates a plant reads the traits.
+
+Each tolerance is one major gene. The hardy allele is dominant for drought and altitude, blending for heat and recessive for frost, and the plain allele every other plant has is the opposite, so hardiness shows in the first generation for some and only in the second for others.
+
+Catalogue species are pure-breeding lines. Where several genes set a trait they differ a little from each other in a repeatable way, so crossing two lines can bring the best genes of each together.
 
 ### Inheritance
 
-- **Self-seeding** produces near-clones with a small mutation.
-- **Self-seeding** is pulled a little back towards the species' leader each generation (stabilising selection), so unattended lineages don't drift into new species.
-- **Pollination** (by moths in the field, or in the lab) produces hybrids. Each trait lands somewhere between the parents, plus mutation, so siblings are alike and a cross makes one recognisable new species. The body plan comes from the seed parent: you choose the shape by choosing which seed to grow.
-- **Distance** is a weighted RMS of trait differences, with body plan weighted heavily and hues measured round the colour wheel.
-- Two plants are **compatible** if their genomes are closer than a threshold. Very different plants won't cross. Bridging species through intermediate hybrids becomes a puzzle. The first pod species crosses with the starter.
-- **Species** are found by clustering genomes with a simple leader algorithm. Each cluster gets a generated descriptive name (such as "Cobalt tree" or "Glow amber spike") and an icon colour. Diversity is measured over these clusters.
+- **Crossing** (by moths in the field, or in the lab): each parent passes on one copy of each gene, picked at random. The first cross of two pure lines is uniform; crossing those seedlings shuffles everything, so some can beat both grandparents and recessive traits come back in a quarter of them. Body plans segregate like any other trait.
+- **Self-pollination**: a field plant that no moth has visited pollinates itself, so a pure line breeds true and a hybrid's seeds segregate.
+- **Mutation**: each copy passed on has a 0.4% chance of becoming a slightly different allele (never for the body plan). Repeat pods bring their species with more mutation, as seed from a different stock.
+- **Distance** is a weighted RMS of trait differences, with body plan weighted heavily, hues measured round the colour wheel and tolerances not counted, so a frost-hardy line of a species is still that species.
+- Two plants are **compatible** if they're closer than a threshold. Very different plants won't cross. Bridging species through intermediate hybrids becomes a puzzle. The first pod species crosses with the starter, and each hardy species crosses with a vigorous one.
+- **Species** are found by clustering traits with a simple leader algorithm. Each cluster gets a generated descriptive name (such as "Cobalt tree" or "Glow amber spike") and an icon colour. Diversity is measured over these clusters.
 
 ### Life cycle
 
 Seed → sprout → juvenile → mature → flowering → seeding, then back to flowering. Growth speed depends on the growth-rate trait, the grow beam and crowding. When seeding, a plant occasionally drops seeds within its spread radius onto open ground. A crowding cap stops monocultures from filling every gap and leaves space for the player to intervene.
+
+How a plant does depends on its place. Its **shortfall** is the most any condition there exceeds its tolerance for it, worked out once when it's planted.
+
+- Up to 0.1 short, it copes. If it copes with a harsh condition, it has the place to itself: it lives faster and spreads further, by up to 60% when it has mastered a condition at full strength.
+- Between 0.1 and 0.3 short, it **struggles**: it grows slowly, never flowers, doesn't bring the ground to life and looks pale.
+- More than 0.3 short, it **withers**: it greys and shrinks, and dies in 30 seconds divided by its shortfall (a minute and a half at 0.35). A dead plant leaves the garden; the life it brought to the ground stays.
+
+Seeds that fall into a harsh place sprout and wither, so the garden's edge shows where its plants stop coping.
 
 ### Rendering
 
@@ -137,6 +154,7 @@ Thousands of plants that each look unique would be expensive. The trade-off:
 - Plants grow part by part. The generators emit parts in growth order, and each vertex records where its part joins its parent and the slice of growth over which it swells out. The vertex shader grows the parts from the plant's growth, and a part is carried along as its parent grows. So a plant starts as a seed, a first leaf pops out on a short shoot and rides up as the stem lengthens, and more leaves and branches follow. Growth nests three parts deep; an ancestor that has finished growing before a part starts doesn't count towards that limit. Flowers open the same way on their own clock when the plant flowers.
 - Meshes are generated lazily and cached.
 - At most 16,000 plants. A rewilded planet has about 3,000.
+- A plant that dies is hidden in its batch and its slot reused by the next plant added to that batch.
 
 ## Seed library
 
@@ -183,7 +201,7 @@ Coverage counts against a target of 25% of the surface, and diversity is the eff
 
 Without the readout, only coverage shows (as colour). Diversity and animals still count towards the ending without the player being able to see them. If that's confusing, either fold them into local wildness or make the ending about coverage once biomes give diversity a job.
 
-Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags, and to cross plants it collects pollen from a flower and drives it back to the lab. It collects whatever has ripened on the lab's beds each time it's there. Across eight seeds it climbs out in 11–17 minutes and rewilds in 153–178 minutes. (When it crossed flowers in the field, six seeds rewilded in 152–170 minutes and the other two stalled at 98% for hours because one species dominated.) Since the planet's radius doubled to 100 m, rewilding takes about three times as long as it did (44–51 minutes). Climbing out took 5–10 minutes before moss waited for plants to mature. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
+Balancing (`tools/balance.ts`) plays with a bot that does one job every 6 seconds and never uses the grow beam. In the crater it plants up the landslide as far as the treads can climb, needing a path about 2 m wide. Out of the crater it leans towards whichever bar lags, and to cross plants it collects pollen from a flower and drives it back to the lab. It collects whatever has ripened on the lab's beds each time it's there. It never plants a seed where it would struggle, and prefers spots where it would thrive, but it doesn't breed for places. With growing conditions and Mendelian genetics, across three seeds it climbs out in 12–17 minutes and rewilds in 210–244 minutes, almost all of it on mild ground: hardy plants barely spread into the harsh places by themselves. Before conditions it rewilded in 153–178 minutes across eight seeds. (When it crossed flowers in the field, six seeds rewilded in 152–170 minutes and the other two stalled at 98% for hours because one species dominated.) Since the planet's radius doubled to 100 m, rewilding takes about three times as long as it did (44–51 minutes). Climbing out took 5–10 minutes before moss waited for plants to mature. A real player, learning and steering, will take longer in the crater; the grow beam makes it much faster.
 
 Combined into a value from 0 to 1. At 1, the planet is rewilded and the first version ends with a celebratory planet view. In later versions this is where you move to the next planet.
 
@@ -197,7 +215,7 @@ Everything is synthesised with Web Audio, with no samples, in keeping with the p
 
 ## Save
 
-localStorage, versioned, one save per seed. Saves genomes, plants (position, genome, age, stage), the life field, library, the genome bank, what's growing on the lab's beds, the pollen in the canister, energy, time of day, pods, the chapter, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
+localStorage, versioned, one save per seed. Saves genomes as their genes (two base64 characters per allele), plants (position, genome, age, stage, health), the life field, library, the genome bank, what's growing on the lab's beds, the pollen in the canister, energy, time of day, pods, the chapter, the robot and where the animals are. What the animals were doing starts afresh on load. Autosaves every 30 seconds and when the page is hidden. Time only passes while playing. A full planet saves to about 1 MB.
 
 ## Milestones
 
@@ -211,11 +229,11 @@ All eight milestones of the first version are done: world, plants, gardening, co
 
 ## Ideas for later
 
-- **Growing conditions** across the planet (dry, hot, shady, frosty, high with thin air, poor soil, alien ones), with traits that suit each, so breeding for a place matters. This is the next step for the lab; see `docs/breeding.md`.
+- **More of breeding for places**: trade-offs, linkage, lab selfing, bigger lab heads, shade and soil, alien places, and places as goals; see `docs/breeding.md`. The balance bot needs a breeder to say how long each place takes.
 - **More plants.** Distant patches could use simpler shapes, which would cut the planet view's triangles. explore-and-survive goes further, culling on the GPU and drawing distant trees as impostors, which handles about 160,000 trees.
 - **Tools and upgrades**: bigger seed pouch, wider grow beam, faster treads, a soil conditioner, a pollen sprayer. Possibly found in pods.
 - **Where the animals come from**: a mystery to uncover across planets.
 - **Larger animals**: grazers that trim plants and keep monocultures down, burrowers that improve soil, and eventually something big to watch from afar.
-- **Seasons, drought or plant death** if the game needs more pressure.
+- **Seasons or drought** if the game needs more pressure.
 - **Photo mode.**
 - **Water**: pools and streams that plants need on drier planets.
