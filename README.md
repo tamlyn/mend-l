@@ -1,4 +1,4 @@
-# Space Garden
+# Mend-L
 
 A gardening game on a small barren planet. See [docs/plan.md](docs/plan.md).
 

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Space Garden is a browser gardening game on a small low-poly planet: three.js `WebGPURenderer` with TSL, strict TypeScript, Vite and Vitest. It runs only in desktop Chrome (WebGPU). Everything is procedural, with no model or texture assets. The design, the current feedback backlog and later ideas live in `docs/plan.md`. Read it before you change gameplay, and keep it up to date when the design changes.
+Mend-L is a browser gardening game on a small low-poly planet: three.js `WebGPURenderer` with TSL, strict TypeScript, Vite and Vitest. It runs only in desktop Chrome (WebGPU). Everything is procedural, with no model or texture assets. The design, the current feedback backlog and later ideas live in `docs/plan.md`. Read it before you change gameplay, and keep it up to date when the design changes.
 
 ## Commands
 

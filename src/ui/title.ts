@@ -10,7 +10,7 @@ export function showTitle(canContinue: boolean): Promise<TitleChoice> {
   const screen = el('div', 'title-screen');
   const buttons = el('div', 'buttons');
   screen.append(
-    el('h1', '', 'Space Garden'),
+    el('h1', '', 'Mend-L'),
     el('p', 'tagline', 'A tiny barren planet, a handful of seeds, and all the time in the world.'),
     buttons,
     el('p', 'small', 'Desktop Chrome · mouse and keyboard'),

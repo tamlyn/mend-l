@@ -45,9 +45,9 @@ const DUST_SPREAD = 4;
 const CAPTIONS: [from: number, to: number, text: string][] = [
   [0.4, BREAKUP, 'A seed ship, a long way from home.'],
   [BREAKUP + 0.3, IMPACT - 1, 'Something has gone badly wrong.'],
-  [IMPACT + 1.6, IMPACT + 4.8, 'One gardening robot, slightly dented, and a pouch of seeds.'],
+  [IMPACT + 1.6, IMPACT + 4.8, "Mend-L, the ship's repair robot, slightly dented, with a pouch of seeds."],
   [IMPACT + 5, IMPACT + 8.2, 'It has come down in a deep crater on a barren planet.'],
-  [IMPACT + 8.4, END, 'Find a way out, and bring this world back to life.'],
+  [IMPACT + 8.4, END, 'Find a way out, and mend this world.'],
 ];
 
 const HEAT = new Color('#ffb070');
