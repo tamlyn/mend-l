@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // relative, so the build works from a subpath such as GitHub Pages
+  base: './',
   build: {
     target: 'esnext',
     rollupOptions: { input: ['index.html', 'gallery.html'] },
