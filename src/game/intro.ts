@@ -1,15 +1,21 @@
-import { Color, ConeGeometry, Group, IcosahedronGeometry, Mesh, Quaternion, Vector3 } from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { Color, ConeGeometry, Group, IcosahedronGeometry, Mesh, Quaternion, Vector3, type PerspectiveCamera } from 'three';
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { pow, uv } from 'three/tsl';
+import { GhostGarden } from '../render/ghostGarden';
+import { hologramReveal } from '../render/hologram';
 import { glow } from '../render/podView';
+import { ShipInterior } from '../render/shipInterior';
 import type { LabView } from '../render/labView';
 import type { WreckView } from '../render/wreckView';
-import type { Hud } from '../ui/hud';
+import type { Planet } from '../sim/planet';
+import { smoothstep } from '../sim/planet';
+import { Visor } from '../ui/visor';
 import type { CameraRig } from './cameraRig';
+import { SHIP_END, ShipActs, type IntroSoundsApi } from './introShip';
 import type { Robot } from './robot';
 
-/** when the ship breaks up, in seconds from the start */
-const BREAKUP = 3.4;
+/** when the ship breaks up, in seconds from the start, shortly after the cut to outside */
+const BREAKUP = SHIP_END + 1;
 const BLAST_TIME = 1.2;
 /**
  * When the lab starts to fall from the wreck, and how long it takes to come
@@ -29,7 +35,31 @@ const FALL = 4.5;
 const IMPACT = FALL_START + FALL;
 /** how long before impact the camera dives in from the planet view, in seconds */
 const DIVE_LEAD = 1.6;
-const END = IMPACT + 11.5;
+
+// The landing, in first person, in seconds after impact.
+const WHITE_OUT = 0.3;
+const STATIC_END = 1.6;
+/** status lines as the HUD reboots, and when each appears */
+const REBOOT: [at: number, line: string][] = [
+  [1, 'Rebooting…'],
+  [1.6, 'Optics ........ ok'],
+  [2, 'Treads ........ ok'],
+  [2.4, 'Dents ......... 3'],
+  [3.2, 'Scanning…'],
+];
+const SCAN = [3.4, 6.4] as const;
+/** how far the scan reaches, in metres */
+const SCAN_REACH = 80;
+const MISSION = 6.6;
+const PULL_BACK = [8.6, 10.6] as const;
+const END = IMPACT + 10.8;
+/** the new task, mangled by the crash */
+const MISSION_TEXT = 'MEND #π#©∆%';
+const GARBLE = '#π©∆%¶§Ø≠Ω¿';
+/** how far up the landslide, and how high above it, the robot looks as it comes round, in metres */
+const LOOK_AHEAD = 40;
+const LOOK_UP = 6;
+
 /** how long the wreck has been breaking up when the game proper starts, in seconds */
 export const INTRO_AFTER_BREAKUP = END - BREAKUP;
 /** seconds before a key press can skip the intro */
@@ -42,26 +72,26 @@ const DUST_PUFFS = 10;
 /** how far the dust spreads, in metres */
 const DUST_SPREAD = 4;
 
-const CAPTIONS: [from: number, to: number, text: string][] = [
-  [0.4, BREAKUP, 'A seed ship, a long way from home.'],
-  [BREAKUP + 0.3, IMPACT - 1, 'Something has gone badly wrong.'],
-  [IMPACT + 1.6, IMPACT + 4.8, "Mend-L, the ship's repair robot, slightly dented, with a pouch of seeds."],
-  [IMPACT + 5, IMPACT + 8.2, 'It has come down in a deep crater on a barren planet.'],
-  [IMPACT + 8.4, END, 'Find a way out, and mend this world.'],
-];
-
 const HEAT = new Color('#ffb070');
 const DUST = new Color('#b8a088');
 
 /**
- * The opening: the seed ship drifts over the planet and breaks apart. The
- * lab falls out of the wreck and comes down beyond the crater's rim, then
- * the robot streaks down like a meteor, crashes, bounces and rights itself,
- * while captions set up the story. Any key or click skips it.
+ * The opening, told without words. Aboard the seed ship, in first person,
+ * Mend-L goes about its repairs until the alarm goes and the hull tears
+ * open (`ShipActs`). Outside, the ship breaks apart over the planet: the lab
+ * falls out of the wreck and comes down beyond the crater's rim, then the
+ * robot streaks down like a meteor and crashes. Back in first person, its
+ * HUD reboots and a scan fills the crater with holograms of the garden it
+ * should be. Then the camera pulls back and play begins. Any key or click
+ * skips it.
  */
 export class Intro {
   readonly object = new Group();
   private t = 0;
+  private readonly ship: ShipInterior;
+  private readonly acts: ShipActs;
+  private readonly visor: Visor;
+  private readonly ghosts: GhostGarden;
   private readonly robotFall: Fall;
   private readonly labFall: Fall;
   private readonly blast: Mesh;
@@ -69,6 +99,9 @@ export class Intro {
   private readonly labFlash: Mesh;
   private readonly dust: Mesh[] = [];
   private readonly dustMat: MeshBasicNodeMaterial;
+  private readonly lookTarget = new Vector3();
+  private readonly cues = new Set<number>();
+  private outside = false;
   private dived = false;
   private crashed = false;
   private labLanded = false;
@@ -76,11 +109,21 @@ export class Intro {
   constructor(
     private readonly robot: Robot,
     private readonly rig: CameraRig,
-    private readonly hud: Hud,
+    hudRoot: HTMLElement,
     private readonly wreck: WreckView,
     private readonly lab: LabView,
-    private readonly sounds: { crash(): void; thud(): void },
+    private readonly sounds: IntroSoundsApi,
+    planet: Planet,
+    renderer: WebGPURenderer,
   ) {
+    this.visor = new Visor(hudRoot);
+    this.ship = new ShipInterior(renderer, rig.camera);
+    this.acts = new ShipActs(this.ship, robot, this.visor, sounds);
+    this.ghosts = new GhostGarden(planet);
+    this.ghosts.object.visible = false;
+    hologramReveal.radius.value = 1e6;
+    hologramReveal.fade.value = 1;
+
     this.robotFall = new Fall(wreck.shipPosition(FALL_START - BREAKUP, new Vector3()), robot.position, FALL_START, FALL, 1);
     this.labFall = new Fall(wreck.shipPosition(LAB_FALL_START - BREAKUP, new Vector3()), lab.restPosition, LAB_FALL_START, LAB_FALL, LAB_SCALE);
 
@@ -101,13 +144,23 @@ export class Intro {
       m.visible = false;
       this.dust.push(m);
     }
-    this.object.add(this.robotFall.streak, this.labFall.streak, this.blast, this.flash, this.labFlash, ...this.dust);
+    this.object.add(this.robotFall.streak, this.labFall.streak, this.blast, this.flash, this.labFlash, ...this.dust, this.ghosts.object);
+
+    // up the landslide, a little above the ground
+    const { spawn, slide } = planet.basin;
+    const ahead = spawn.clone().applyAxisAngle(new Vector3().crossVectors(spawn, slide).normalize(), LOOK_AHEAD / planet.radius);
+    planet.surfacePoint(ahead, this.lookTarget).addScaledVector(ahead, LOOK_UP);
 
     robot.object.visible = false;
     lab.object.visible = false;
     rig.setLevel('planet');
     rig.resetOrbit();
     rig.snap();
+  }
+
+  /** whether it's aboard the ship, which is drawn instead of the planet */
+  get inShip(): boolean {
+    return this.t < SHIP_END;
   }
 
   /** @returns true once the intro is over */
@@ -119,9 +172,13 @@ export class Intro {
       return true;
     }
     const t = this.t;
-    const caption = CAPTIONS.find(([from, to]) => t >= from && t < to);
-    this.hud.setCaption(caption?.[2] ?? null);
     this.wreck.sync(t - BREAKUP);
+    if (t < SHIP_END) {
+      this.acts.update(t);
+      return false;
+    }
+    if (!this.outside) this.goOutside();
+    this.visor.setFlash('#ffffff', 1 - smoothstep(SHIP_END, SHIP_END + 0.5, t));
 
     const since = t - BREAKUP;
     this.blast.visible = since > 0 && since < BLAST_TIME;
@@ -138,16 +195,45 @@ export class Intro {
     }
     if (t < IMPACT) this.falling(dt, t);
     else {
-      if (!this.crashed) this.sounds.crash();
+      if (!this.crashed) this.sounds.cue('crash');
       this.crashed = true;
       this.landed(dt, t - IMPACT);
     }
     return false;
   }
 
-  /** how long the wreck has been breaking up, for drawing it */
-  get wreckTime(): number {
-    return this.t - BREAKUP;
+  /** puts the camera where this moment is seen from, after the camera rig has had its turn */
+  frame(camera: PerspectiveCamera, dt: number): void {
+    if (this.t < SHIP_END) return this.acts.frame(camera, dt);
+    if (this.t < IMPACT) return;
+    // first person, pulling back out of the head to the rig's view as play begins
+    this.robot.eye(_eye, _eyeTurn);
+    const k = smoothstep(PULL_BACK[0], PULL_BACK[1], this.t - IMPACT);
+    camera.position.lerpVectors(_eye, camera.position, k);
+    camera.quaternion.slerpQuaternions(_eyeTurn, camera.quaternion, k);
+    camera.updateMatrixWorld();
+  }
+
+  renderShip(): void {
+    this.ship.render();
+  }
+
+  /** jumps ahead to `seconds` into the intro, for testing */
+  skipTo(seconds: number): void {
+    while (this.t < seconds - 1e-6) this.update(Math.min(1 / 30, seconds - this.t), false);
+    // the rig only moves in the frame loop, so catch it up
+    this.rig.snap();
+  }
+
+  private goOutside(): void {
+    this.outside = true;
+    this.acts.finish();
+    this.sounds.intro.muzak = this.sounds.intro.alarm = false;
+    this.visor.hudOn = false;
+    this.visor.setAlert(null);
+    this.visor.setGlitch(0);
+    this.visor.setFade(0);
+    this.ship.beam.hide();
   }
 
   private labFalling(t: number): void {
@@ -162,7 +248,7 @@ export class Intro {
       this.labLanded = true;
       this.labFall.streak.visible = false;
       this.lab.settle();
-      this.sounds.thud();
+      this.sounds.cue('thud');
     }
     const since = t - LAB_IMPACT;
     this.labFlash.visible = since < FLASH_TIME * 1.5;
@@ -184,7 +270,10 @@ export class Intro {
   private landed(dt: number, since: number): void {
     const robot = this.robot;
     this.robotFall.streak.visible = false;
+    robot.lookTarget = since > 2 ? this.lookTarget : null;
     robot.update(dt, 0, 0);
+    // seen from inside until the camera pulls back
+    robot.object.visible = since > PULL_BACK[0];
 
     // two shrinking bounces and a wobble as it settles
     const hop = 1.4 * Math.abs(Math.sin(since * 5.5)) * Math.exp(-since * 2.6);
@@ -214,17 +303,61 @@ export class Intro {
         .addScaledVector(robot.dir, 0.3 + k * 0.8);
       m.scale.setScalar(0.6 + k * 1.6);
     }
+    this.reboot(since);
+  }
+
+  /** the HUD coming back after the crash, scanning, and the new task */
+  private reboot(since: number): void {
+    const v = this.visor;
+    this.cueAt(since, 0.05, 'static');
+    this.cueAt(since, REBOOT[0]![0], 'reboot');
+    this.cueAt(since, SCAN[0], 'scan');
+    this.cueAt(since, MISSION, 'glitch');
+    v.setFlash('#ffffff', 1 - smoothstep(0, WHITE_OUT, since));
+    v.setStatic(since < STATIC_END ? 0.7 * (1 - smoothstep(0.6, STATIC_END, since)) : 0);
+    const glitching = since < STATIC_END ? 0.8 : since > MISSION && since < MISSION + 0.6 ? 0.6 : 0.05;
+    v.setGlitch(glitching);
+    v.hudOn = since > REBOOT[0]![0] && since < PULL_BACK[0] + 0.3;
+    v.setHeader('Mend-L · system restart');
+    v.setTasks([]);
+    v.setLines(REBOOT.filter(([at]) => since > at && since < MISSION).map(([, line]) => line));
+    v.setMessage(since > MISSION ? garble(MISSION_TEXT) : null);
+    this.sounds.intro.music = since > SCAN[0];
+
+    this.ghosts.object.visible = since > SCAN[0];
+    hologramReveal.origin.value.copy(this.robot.position);
+    hologramReveal.radius.value = SCAN_REACH * smoothstep(SCAN[0], SCAN[1], since);
+    hologramReveal.fade.value = 1 - smoothstep(PULL_BACK[0] + 0.4, PULL_BACK[1], since);
+  }
+
+  private cueAt(since: number, at: number, cue: Parameters<IntroSoundsApi['cue']>[0]): void {
+    if (since < at || this.cues.has(at)) return;
+    this.cues.add(at);
+    this.sounds.cue(cue);
   }
 
   private finish(): void {
-    this.hud.setCaption(null);
+    this.acts.finish();
+    this.visor.remove();
+    this.ship.dispose();
+    Object.assign(this.sounds.intro, { muzak: false, alarm: false, music: true });
+    hologramReveal.fade.value = 0;
+    this.robot.lookTarget = null;
     this.robot.object.visible = true;
     this.robot.update(0, 0, 0);
     this.lab.settle();
     this.object.removeFromParent();
+    // the holograms share their plants' geometry with the garden, so it must outlive them
+    this.ghosts.object.removeFromParent();
     this.object.traverse((o) => o instanceof Mesh && o.geometry.dispose());
     this.rig.setLevel('walk');
   }
+}
+
+/** the mission text, its garbled end flickering between wrong characters */
+function garble(text: string): string {
+  const keep = text.indexOf(' ') + 1;
+  return [...text].map((c, i) => (i >= keep && Math.random() < 0.08 ? GARBLE[Math.floor(Math.random() * GARBLE.length)] : c)).join('');
 }
 
 /** something falling out of the wreck and streaking down to the ground like a meteor */
@@ -290,3 +423,5 @@ const _a = new Vector3();
 const _d = new Vector3();
 const _ahead = new Vector3();
 const _q = new Quaternion();
+const _eye = new Vector3();
+const _eyeTurn = new Quaternion();

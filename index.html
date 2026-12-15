@@ -302,26 +302,183 @@
         color: #f0e6f6;
         white-space: nowrap;
       }
-      #hud .caption {
+      #hud .visor {
+        position: absolute;
+        inset: 0;
+        --ink: #8fd0ff;
+        --split: 0px;
+        color: var(--ink);
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-shadow:
+          0 0 3px #000d,
+          0 0 8px #4fb4ff88,
+          var(--split) 0 0 #ff4a6a99,
+          calc(-1 * var(--split)) 0 0 #4affe099;
+      }
+      #hud .visor .frame {
+        position: absolute;
+        inset: 0;
+        /* the visor darkens towards its edges, which keeps the HUD's text readable */
+        background: radial-gradient(ellipse at center, transparent 50%, #05081099 100%);
+      }
+      #hud .visor .corner {
+        position: absolute;
+        width: 46px;
+        height: 46px;
+        border: 0 solid var(--ink);
+        opacity: 0.7;
+      }
+      #hud .visor .corner.tl {
+        left: 4vw;
+        top: 5vh;
+        border-width: 2px 0 0 2px;
+      }
+      #hud .visor .corner.tr {
+        right: 4vw;
+        top: 5vh;
+        border-width: 2px 2px 0 0;
+      }
+      #hud .visor .corner.bl {
+        left: 4vw;
+        bottom: 5vh;
+        border-width: 0 0 2px 2px;
+      }
+      #hud .visor .corner.br {
+        right: 4vw;
+        bottom: 5vh;
+        border-width: 0 2px 2px 0;
+      }
+      #hud .visor .header {
+        position: absolute;
+        left: calc(4vw + 22px);
+        top: calc(5vh + 18px);
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      #hud .visor .tasks {
+        position: absolute;
+        left: calc(4vw + 22px);
+        top: calc(5vh + 44px);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #hud .visor .tasks li {
+        margin-bottom: 6px;
+        animation: type-in 0.4s steps(12);
+      }
+      #hud .visor .tasks li::before {
+        content: '▢ ';
+      }
+      #hud .visor .tasks li.done {
+        opacity: 0.55;
+        text-decoration: line-through;
+      }
+      #hud .visor .tasks li.done::before {
+        content: '✓ ';
+      }
+      #hud .visor .target {
+        position: absolute;
+        left: 0;
+        top: 0;
+        --c: var(--ink);
+        background:
+          linear-gradient(var(--c), var(--c)) top left / 16px 2px no-repeat,
+          linear-gradient(var(--c), var(--c)) top left / 2px 16px no-repeat,
+          linear-gradient(var(--c), var(--c)) top right / 16px 2px no-repeat,
+          linear-gradient(var(--c), var(--c)) top right / 2px 16px no-repeat,
+          linear-gradient(var(--c), var(--c)) bottom left / 16px 2px no-repeat,
+          linear-gradient(var(--c), var(--c)) bottom left / 2px 16px no-repeat,
+          linear-gradient(var(--c), var(--c)) bottom right / 16px 2px no-repeat,
+          linear-gradient(var(--c), var(--c)) bottom right / 2px 16px no-repeat;
+      }
+      #hud .visor .target .label {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 6px);
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      #hud .visor .lines {
+        position: absolute;
+        left: calc(4vw + 22px);
+        bottom: calc(5vh + 18px);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+      #hud .visor .message {
         position: absolute;
         left: 50%;
-        bottom: 14%;
+        bottom: 22%;
         transform: translateX(-50%);
-        width: min(720px, 90vw);
+        font-size: 30px;
+        letter-spacing: 0.3em;
+        white-space: nowrap;
+        /* set as it should read, glyphs and all */
+        text-transform: none;
+      }
+      #hud .visor .alert {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 42%;
+        padding: 14px 0;
         text-align: center;
+        font-size: 34px;
+        letter-spacing: 0.4em;
+        color: #ffe4dc;
+        text-shadow:
+          0 0 14px #ff2a2a,
+          var(--split) 0 0 #ffb04a99,
+          calc(-1 * var(--split)) 0 0 #4affe099;
+        border-block: 2px solid #ff6a5acc;
+        background: #2a0000aa;
+        animation: blink 0.5s steps(2) infinite;
       }
-      #hud .caption .line {
-        font-size: 24px;
-        letter-spacing: 0.01em;
-        text-shadow: 0 2px 12px #000c;
-        animation: fade-in 1s ease-out;
+      #hud .visor .static {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        mix-blend-mode: screen;
       }
-      #hud .caption .skip {
-        margin-top: 14px;
+      #hud .visor .flash,
+      #hud .visor .fade {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+      }
+      #hud .visor .fade {
+        background: #000;
+      }
+      #hud .visor .skip {
+        position: absolute;
+        left: 50%;
+        bottom: 2.5vh;
+        transform: translateX(-50%);
+        font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
         font-size: 11px;
         letter-spacing: 0.08em;
-        text-transform: uppercase;
+        color: #f0e6f6;
+        text-shadow: 0 1px 2px #0008;
         opacity: 0.45;
+      }
+      @keyframes type-in {
+        from {
+          clip-path: inset(0 100% 0 0);
+        }
+        to {
+          clip-path: inset(0 0 0 0);
+        }
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0.35;
+        }
       }
       @keyframes fade-in {
         from {

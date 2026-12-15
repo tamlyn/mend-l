@@ -28,7 +28,7 @@ import { decodeGenome } from './sim/genome';
 import { Session } from './game/session';
 import { INTRO_AFTER_BREAKUP, Intro } from './game/intro';
 import { Tutorial } from './game/tutorial';
-import { showTitle } from './ui/title';
+import { showTitle, waitToBegin } from './ui/title';
 import { Sound } from './audio/sound';
 
 /** how fast the title screen swings round the planet, as yaw input from -1 to 1 */
@@ -148,10 +148,11 @@ async function boot(): Promise<void> {
   /** seconds on the title screen, to keep the ship moving */
   let titleTime = 0;
 
-  const startIntro = (): void => {
+  const startIntro = (): Intro => {
     mode = 'intro';
-    intro = new Intro(robot, rig, hud, wreckView, labView, sound);
+    intro = new Intro(robot, rig, document.getElementById('hud') as HTMLElement, wreckView, labView, sound, planet, renderer);
     scene.add(intro.object);
+    return intro;
   };
   const startPlay = (): void => {
     mode = 'play';
@@ -162,8 +163,15 @@ async function boot(): Promise<void> {
 
   hud.playing = false;
   const newGameChosen = Session.takeNewGameChoice();
-  if (params.get('title') === '0') startPlay();
-  else if (newGameChosen && !saved) startIntro();
+  if (params.has('intro')) {
+    startIntro().skipTo(Number(params.get('intro')));
+  } else if (params.get('title') === '0') startPlay();
+  else if (newGameChosen && !saved) {
+    rig.setLevel('planet');
+    rig.snap();
+    robot.object.visible = labView.object.visible = false;
+    void waitToBegin().then(startIntro);
+  }
   else {
     rig.setLevel('planet');
     rig.snap();
@@ -216,6 +224,7 @@ async function boot(): Promise<void> {
     around += (aroundTarget - around) * Math.min(1, dt);
     post.setWildness(around);
     rig.update(dt, turn, session.zoomSteps);
+    intro?.frame(rig.camera, dt);
     // the conditions matter once the scanner can read them
     overlayStrength.value = eco.chapter > 1 && mode === 'play' ? smoothstep(OVERLAY_FROM, OVERLAY_TO, rig.altitude) : 0;
     if (!frozen) sky.advance(worldDt);
@@ -223,7 +232,8 @@ async function boot(): Promise<void> {
     // beyond the fog's far edge, plants are the colour of the fog anyway
     gardenView.cull(rig.camera, planet.radius, sky.fog.far);
     sound.sync(around);
-    post.render();
+    if (intro?.inShip) intro.renderShip();
+    else post.render();
     input.endFrame();
 
     const s = hooks.stats;

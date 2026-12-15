@@ -158,3 +158,16 @@
   `vertexColors` is true and the geometry has a `color` attribute, multiplies `vertexColor()` into it.
   To mix vertex colours with something else yourself, leave `vertexColors` false and read
   `attribute('color', 'vec3')` in the `colorNode`, or the colour gets multiplied in twice.
+
+## Holograms and a second scene (`render/hologram.ts`, `render/shipInterior.ts`)
+- `normalFlat` (`three/tsl`) is `positionView.dFdx().cross(positionView.dFdy()).normalize()`, so it follows a
+  material's `positionNode`. Use it for facing-ratio effects on meshes placed in the shader (plants), whose
+  geometry normals don't know about the shader's rotation.
+- `screenCoordinate` is in pixels (`vec2`), handy for screen-space scanlines. `time` is a render-group uniform in
+  seconds.
+- A `MeshBasicNodeMaterial` takes a `positionNode` just like a standard one, so the plants' growth and placement
+  node can be shared between the solid and hologram materials.
+- Two `RenderPipeline`s on one renderer (the planet's and the ship's) work side by side; render whichever is on
+  screen. `PassNode` keeps `scene` and `camera` as plain properties, but a separate pipeline is simpler.
+- Disposing an `InstancedBufferGeometry` built from a cached template destroys the GPU buffers of the template's
+  shared vertex attributes too (see `PlantBatch.grow`), so never dispose plant batches when tearing a scene down.

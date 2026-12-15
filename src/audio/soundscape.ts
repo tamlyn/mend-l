@@ -4,8 +4,9 @@ import { TURN_RATE, type Robot } from '../game/robot';
 import { podHead } from '../render/podView';
 import type { Payload } from '../sim/pods';
 import type { Ecosystem } from '../sim/ecosystem';
+import { IntroSounds, type IntroCue, type IntroState } from './introSounds';
 import { Music } from './music';
-import { burst, bell, fm, hz, impulse, noiseBuffer, sweep, type Out } from './synth';
+import { boom, burst, bell, hz, impulse, noiseBuffer, sweep, type Out } from './synth';
 
 // Levels are gains from 0 to 1.
 const MASTER = 1;
@@ -67,6 +68,9 @@ export class Soundscape {
   private readonly effectsLevel: GainNode;
   private readonly reverb: ConvolverNode;
   private readonly music: Music;
+  /** music played dry, without the reverb and echo, at the music volume */
+  private readonly dryMusic: GainNode;
+  private readonly intro: IntroSounds;
 
   private readonly motor: OscillatorNode;
   private readonly motorLevel: GainNode;
@@ -117,6 +121,8 @@ export class Soundscape {
     music.connect(echo).connect(tone).connect(feedback).connect(echo);
     tone.connect(this.reverb);
     this.music = new Music({ ctx, noise: this.noise, node: music });
+    this.dryMusic = this.gain(0);
+    this.dryMusic.connect(this.master);
 
     this.effectsLevel = this.gain(EFFECTS);
     this.effects.connect(this.effectsLevel).connect(this.master);
@@ -145,6 +151,8 @@ export class Soundscape {
       return o;
     });
 
+    this.intro = new IntroSounds(ctx, this.noise, this.dryMusic, this.effects);
+
     this.flutter = this.loop('bandpass', 500, 1.2);
     // a wing beat that wanders sounds like several moths rather than one machine
     const wingBeat = this.pulse(this.flutter, 16);
@@ -159,6 +167,7 @@ export class Soundscape {
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(levels.muted ? 0 : MASTER, now, 0.1);
     this.musicLevel.gain.setTargetAtTime(loudness(levels.music), now, 0.05);
+    this.dryMusic.gain.setTargetAtTime(loudness(levels.music), now, 0.05);
     this.effectsLevel.gain.setTargetAtTime(EFFECTS * loudness(levels.effects), now, 0.05);
   }
 
@@ -173,12 +182,13 @@ export class Soundscape {
   }
 
   /** @param wildness how wild it is round the robot, from 0 to 1 */
-  sync(wildness: number): void {
+  sync(wildness: number, intro: IntroState): void {
     const now = this.ctx.currentTime;
     this.listener.copy(this.robot.position);
     this.eye.setFromMatrixPosition(this.camera.matrixWorld);
     this.right.setFromMatrixColumn(this.camera.matrixWorld, 0);
-    this.music.update(now, wildness);
+    this.intro.sync(now, intro);
+    if (intro.music) this.music.update(now, wildness);
     this.syncRobot(now);
     this.syncGardening(now);
     this.syncMoths(now);
@@ -186,22 +196,8 @@ export class Soundscape {
     this.syncPods(now);
   }
 
-  /** the robot hitting the ground in the intro and bouncing twice */
-  crash(): void {
-    const now = this.ctx.currentTime;
-    const out = this.out(this.effects);
-    boom(out, now, 1.4, 1);
-    fm(out, now, 140, 0.12, 1, 2.76, 3);
-    // the intro's bounces touch down at these times
-    for (const [i, t] of [0.57, 1.14].entries()) {
-      fm(out, now + t, 190 + i * 25, 0.08 / (i + 1), 0.5, 2.76, 2.5);
-      burst(out, now + t, 'lowpass', 700, 0.7, 0.2 / (i + 1), 0.2);
-    }
-  }
-
-  /** something heavy coming down a long way off, as the lab does in the intro */
-  thud(): void {
-    boom(this.out(this.effects), this.ctx.currentTime, 0.8, 0.3);
+  cue(cue: IntroCue): void {
+    this.intro.cue(cue);
   }
 
   private syncRobot(now: number): void {
@@ -399,12 +395,6 @@ export class Soundscape {
     loop.level.gain.setTargetAtTime(0, now, 0.05);
     loop.source.stop(now + 0.4);
   }
-}
-
-/** a heavy landing: a falling thud and a roar of dust, duller the further away `near` (0 to 1) puts it */
-function boom(out: Out, t: number, size: number, near: number): void {
-  sweep(out, t, 90, 30, 1.6, 0.5 * size);
-  burst(out, t, 'lowpass', 300 + 3500 * near * near, 0.7, 0.3 * size, 1.2 * size, 120);
 }
 
 /** a volume slider's position as a gain; squared because loudness isn't linear in gain */

@@ -39,3 +39,27 @@ export function showTitle(canContinue: boolean): Promise<TitleChoice> {
     addEventListener('keydown', onKey);
   });
 }
+
+/**
+ * Waits for a click or key press before the intro of a new game that came
+ * from a reload, because browsers only allow sound after one.
+ */
+export function waitToBegin(): Promise<void> {
+  const screen = el('div', 'title-screen');
+  const button = el('button', 'primary', 'Begin');
+  const buttons = el('div', 'buttons');
+  buttons.append(button);
+  screen.append(el('h1', '', 'Mend-L'), buttons, el('p', 'small', 'Click or press any key'));
+  document.body.append(screen);
+  return new Promise((resolve) => {
+    const begin = (): void => {
+      removeEventListener('pointerdown', begin);
+      removeEventListener('keydown', begin);
+      screen.classList.add('gone');
+      setTimeout(() => screen.remove(), 1000);
+      resolve();
+    };
+    addEventListener('pointerdown', begin);
+    addEventListener('keydown', begin);
+  });
+}

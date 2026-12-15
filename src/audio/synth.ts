@@ -30,7 +30,7 @@ export function impulse(ctx: BaseAudioContext, seconds: number, decay: number): 
 }
 
 /** a gain envelope into `out`: rise, hold, then an exponential fade */
-function envelope(out: Out, t: number, attack: number, peak: number, decay: number, hold = 0): GainNode {
+export function envelope(out: Out, t: number, attack: number, peak: number, decay: number, hold = 0): GainNode {
   const g = out.ctx.createGain();
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(peak, t + attack);
@@ -40,14 +40,14 @@ function envelope(out: Out, t: number, attack: number, peak: number, decay: numb
   return g;
 }
 
-function oscillator(ctx: AudioContext, type: OscillatorType, frequency: number): OscillatorNode {
+export function oscillator(ctx: AudioContext, type: OscillatorType, frequency: number): OscillatorNode {
   const o = ctx.createOscillator();
   o.type = type;
   o.frequency.value = frequency;
   return o;
 }
 
-function play(sources: AudioScheduledSourceNode[], start: number, stop: number): void {
+export function play(sources: AudioScheduledSourceNode[], start: number, stop: number): void {
   for (const s of sources) {
     s.start(start);
     s.stop(stop);
@@ -123,4 +123,10 @@ export function burst(
   // a different stretch of the noise each time, so repeats don't sound identical
   src.start(t, Math.random() * Math.max(0, out.noise.duration - duration - 0.1));
   src.stop(t + duration + 0.05);
+}
+
+/** a heavy landing: a falling thud and a roar of dust, duller the further away `near` (0 to 1) puts it */
+export function boom(out: Out, t: number, size: number, near: number): void {
+  sweep(out, t, 90, 30, 1.6, 0.5 * size);
+  burst(out, t, 'lowpass', 300 + 3500 * near * near, 0.7, 0.3 * size, 1.2 * size, 120);
 }

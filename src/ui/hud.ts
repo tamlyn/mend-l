@@ -39,7 +39,6 @@ export class Hud {
   onSkipTutorial: () => void = () => {};
 
   private readonly play = el('div', 'play');
-  private readonly caption = el('div', 'caption');
   private readonly tutorial = el('div', 'tutorial');
   private tutorialText = '';
   private readonly hotbar = el('div', 'hotbar');
@@ -64,15 +63,14 @@ export class Hud {
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
     this.pollen.hidden = true;
     this.play.append(this.markers, bottom, this.scan, this.toasts, this.goal, this.card, this.tutorial);
-    root.append(this.play, this.caption);
+    root.append(this.play);
     this.card.hidden = true;
     this.goal.hidden = true;
     this.scan.hidden = true;
     this.tutorial.hidden = true;
-    this.caption.hidden = true;
   }
 
-  /** shows or hides everything used while playing, as opposed to the intro's captions */
+  /** shows or hides everything used while playing */
   set playing(on: boolean) {
     this.play.hidden = !on;
   }
@@ -80,16 +78,6 @@ export class Hud {
   /** hides the hotbar and what's under the pointer, while a screen down the side has the player's attention */
   set docked(on: boolean) {
     this.bottom.hidden = on;
-  }
-
-  /** a line of story text for the intro; null hides it */
-  setCaption(text: string | null): void {
-    this.caption.hidden = text === null;
-    const line = this.caption.firstElementChild;
-    if (text === null || line?.textContent === text) return;
-    const next = el('div', 'line', text);
-    const skip = el('div', 'skip', 'Press any key to skip');
-    this.caption.replaceChildren(next, skip);
   }
 
   /** the current tutorial step, where `{Key}` becomes a key cap; null hides it */

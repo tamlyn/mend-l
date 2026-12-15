@@ -1,6 +1,7 @@
 import type { Camera } from 'three';
 import type { Robot } from '../game/robot';
 import type { Ecosystem } from '../sim/ecosystem';
+import type { IntroCue, IntroState } from './introSounds';
 import { Soundscape, type Levels, type Tally } from './soundscape';
 
 const LEVELS_KEY = 'space-garden:sound';
@@ -16,6 +17,8 @@ export class Sound {
   private scape: Soundscape | null = null;
   private current = readLevels();
   private paused = false;
+  /** what the intro wants playing; it sets this as it goes */
+  readonly intro: IntroState = { muzak: false, alarm: false, music: true };
 
   constructor(eco: Ecosystem, robot: Robot, camera: Camera, tally: Tally) {
     const wake = (): void => {
@@ -33,17 +36,12 @@ export class Sound {
 
   /** call once a frame, after the camera has moved */
   sync(wildness: number): void {
-    if (this.ctx?.state === 'running') this.scape?.sync(wildness);
+    if (this.ctx?.state === 'running') this.scape?.sync(wildness, this.intro);
   }
 
-  /** the robot hitting the ground in the intro */
-  crash(): void {
-    this.scape?.crash();
-  }
-
-  /** the lab coming down in the intro */
-  thud(): void {
-    this.scape?.thud();
+  /** a one-off sound for something in the intro */
+  cue(cue: IntroCue): void {
+    this.scape?.cue(cue);
   }
 
   get levels(): Readonly<Levels> {

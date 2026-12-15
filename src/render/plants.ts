@@ -8,6 +8,7 @@ import {
   Quaternion,
   Sphere,
   Vector3,
+  type Material,
   type Matrix4,
   type Object3D,
 } from 'three';
@@ -17,6 +18,7 @@ import type { Traits } from '../sim/genome';
 import { fibonacciSphere } from '../sim/planet';
 import { plantGeometry, shapeKey, shapeOf, type PlantGeometry } from './plantMesh';
 import { nightHere, wildnessHere } from './world';
+import { hologramMaterial } from './hologram';
 
 export interface PlantColors {
   foliage: Color;
@@ -50,30 +52,16 @@ const INSTANCE_ATTRIBUTES = ['iPlace', 'iTurn', 'iFoliage', 'iAccent', 'iPetal']
 type InstanceAttribute = (typeof INSTANCE_ATTRIBUTES)[number];
 const VERTEX_ATTRIBUTES = ['position', 'normal', 'part', 'anchor0', 'anchor1', 'anchor2', 'windows01', 'window2'] as const;
 
-/** one material for every plant; colours come from per-instance attributes */
-function createMaterial(): MeshStandardNodeMaterial {
-  const part = attribute<'vec2'>('part', 'vec2');
-  const role = part.x;
-  const foliageGlowing = attribute<'vec4'>('iFoliage', 'vec4');
-  const foliage = foliageGlowing.xyz;
-  const accentGrowth = attribute<'vec4'>('iAccent', 'vec4');
-  const accent = accentGrowth.xyz;
-  const petal = attribute<'vec4'>('iPetal', 'vec4');
-  // stems are a dark, greyed take on the foliage
-  const stem = mix(foliage, vec3(luminance(foliage)), 0.5).mul(0.5);
-  const base = select(
-    role.greaterThan(2.5),
-    petal.xyz,
-    select(role.greaterThan(1.5), accent, select(role.greaterThan(0.5), foliage, stem)),
-  );
-  const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
-  mat.colorNode = base.mul(part.y);
-
-  // Each part swells out from where it joins its parent over its own slice
-  // of the plant's growth, easing out, then is carried along by each
-  // ancestor still growing. A window whose end comes before its start
-  // shrinks the part instead.
-  const growth = accentGrowth.w;
+/**
+ * Where a vertex ends up once its plant has grown and been placed.
+ *
+ * Each part swells out from where it joins its parent over its own slice of
+ * the plant's growth, easing out, then is carried along by each ancestor
+ * still growing. A window whose end comes before its start shrinks the part
+ * instead.
+ */
+function plantPosition(): Node<'vec3'> {
+  const growth = attribute<'vec4'>('iAccent', 'vec4').w;
   const grow = (p: Node<'vec3'>, anchor: Node<'vec3'>, start: Node<'float'>, end: Node<'float'>): Node<'vec3'> => {
     const t = saturate(growth.sub(start).div(end.sub(start)));
     return mix(anchor, p, t.mul(t.oneMinus().add(1)));
@@ -90,7 +78,27 @@ function createMaterial(): MeshStandardNodeMaterial {
   const turn = attribute<'vec4'>('iTurn', 'vec4');
   const v = grown.mul(place.w);
   const rotated = v.add(cross(turn.xyz, cross(turn.xyz, v).add(v.mul(turn.w))).mul(2));
-  mat.positionNode = rotated.add(place.xyz);
+  return rotated.add(place.xyz);
+}
+
+/** one material for every plant; colours come from per-instance attributes */
+function createMaterial(): MeshStandardNodeMaterial {
+  const part = attribute<'vec2'>('part', 'vec2');
+  const role = part.x;
+  const foliageGlowing = attribute<'vec4'>('iFoliage', 'vec4');
+  const foliage = foliageGlowing.xyz;
+  const accent = attribute<'vec4'>('iAccent', 'vec4').xyz;
+  const petal = attribute<'vec4'>('iPetal', 'vec4');
+  // stems are a dark, greyed take on the foliage
+  const stem = mix(foliage, vec3(luminance(foliage)), 0.5).mul(0.5);
+  const base = select(
+    role.greaterThan(2.5),
+    petal.xyz,
+    select(role.greaterThan(1.5), accent, select(role.greaterThan(0.5), foliage, stem)),
+  );
+  const mat = new MeshStandardNodeMaterial({ flatShading: true, side: DoubleSide, roughness: 0.85 });
+  mat.colorNode = base.mul(part.y);
+  mat.positionNode = plantPosition();
 
   // Bioluminescence: a glowing species' flowers and accents brighten at night,
   // more so the wilder their surroundings, and its foliage joins in. Petals also carry
@@ -108,7 +116,16 @@ function createMaterial(): MeshStandardNodeMaterial {
   return mat;
 }
 
-let material: MeshStandardNodeMaterial | null = null;
+let solid: MeshStandardNodeMaterial | null = null;
+let hologram: Material | null = null;
+
+/** how plants are drawn: as themselves, or as holograms in Mend-L's HUD */
+export type PlantLook = 'solid' | 'hologram';
+
+function materialFor(look: PlantLook): Material {
+  if (look === 'hologram') return (hologram ??= hologramMaterial(plantPosition()));
+  return (solid ??= createMaterial());
+}
 
 /**
  * How many patches the planet's plants are split into. Each shape gets a
@@ -141,11 +158,14 @@ export class PlantBatch {
   /** the lowest ground any of its plants stands on, as distance from the planet's centre */
   private lowest = Infinity;
 
+  private readonly material: Material;
+
   constructor(
     private readonly template: PlantGeometry,
     private readonly parent: Object3D,
+    look: PlantLook,
   ) {
-    material ??= createMaterial();
+    this.material = materialFor(look);
     this.reach = Math.max(extent(template.body), extent(template.flowers));
     this.body = this.resized(null, template.body, 16);
     this.flowers = this.resized(null, template.flowers, 16);
@@ -242,9 +262,8 @@ export class PlantBatch {
     geo.instanceCount = this.count;
     // the template's bounds are for one plant at the origin
     geo.boundingSphere = this.bounds;
-    const next = new Mesh(geo, material!);
-    next.castShadow = true;
-    next.receiveShadow = true;
+    const next = new Mesh(geo, this.material);
+    next.castShadow = next.receiveShadow = this.material === solid;
     return next;
   }
 }
@@ -270,14 +289,17 @@ export class PlantRenderer {
   /** the centre of each patch, spread evenly over the planet */
   private readonly regions = fibonacciSphere(REGIONS);
 
-  constructor(private readonly parent: Object3D) {}
+  constructor(
+    private readonly parent: Object3D,
+    private readonly look: PlantLook = 'solid',
+  ) {}
 
   /** @param matrix places the plant; it stays put */
   add(traits: Traits, matrix: Matrix4): PlantHandle {
     const key = `${shapeKey(shapeOf(traits))}|${this.regionOf(_v.setFromMatrixPosition(matrix))}`;
     let batch = this.batches.get(key);
     if (!batch) {
-      batch = new PlantBatch(plantGeometry(traits), this.parent);
+      batch = new PlantBatch(plantGeometry(traits), this.parent, this.look);
       this.batches.set(key, batch);
     }
     const colors = plantColors(traits);

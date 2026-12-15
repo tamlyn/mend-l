@@ -9,6 +9,7 @@ import {
   Group,
   Matrix4,
   Mesh,
+  Quaternion,
   SphereGeometry,
   Vector3,
   type BufferGeometry,
@@ -32,6 +33,8 @@ const SLIP_EXCESS = 0.25;
 const SLIP_START = 0.3;
 const BODY_CLEARANCE = 0.55;
 const GLASS = new Color('#6ee8e0');
+/** just in front of the visor, in the head's frame */
+const EYE = new Vector3(0, 0.06, 0.32);
 const GLASS_GLOW = new Color('#3cc8c0');
 
 /**
@@ -198,6 +201,13 @@ export class Robot {
     return out.setFromMatrixPosition(this.head.matrixWorld);
   }
 
+  /** where the robot's eyes are and which way they look, for a first-person view of a camera looking down its -Z */
+  eye(position: Vector3, quaternion: Quaternion): void {
+    this.head.updateWorldMatrix(true, false);
+    position.copy(EYE).applyMatrix4(this.head.matrixWorld);
+    this.head.getWorldQuaternion(quaternion).multiply(_turnAround);
+  }
+
   private build(): void {
     const paint = mat('#e0a23c', 0.55);
     const trim = mat('#5a4a5e', 0.8);
@@ -325,3 +335,4 @@ const _f = new Vector3();
 const _m = new Matrix4();
 const _vel = new Vector3();
 const _down = new Vector3();
+const _turnAround = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
