@@ -264,7 +264,8 @@ export class Sky {
     // back faces only, so the planet hides everything inside its own outline
     const facing = float(1).sub(abs(dot(normalWorld, view)));
     const rim = smoothstep(0.55, 0.7, facing).mul(smoothstep(1, 0.7, facing));
-    const lit = smoothstep(-0.3, 0.4, dot(normalWorld, this.uSunDir));
+    // normals point inwards on back faces
+    const lit = smoothstep(-0.3, 0.4, dot(normalWorld.negate(), this.uSunDir));
     const mat = new MeshBasicNodeMaterial({
       side: BackSide,
       transparent: true,

@@ -10,7 +10,6 @@ import { forceWild, forcedWildness } from './render/world';
 import { LifeMap } from './render/lifeMap';
 import { WreckView } from './render/wreckView';
 import { LabView } from './render/labView';
-import { ChamberView } from './render/chamberView';
 import { Post } from './render/post';
 import { Sky } from './render/sky';
 import { GardenView } from './render/gardenView';
@@ -84,7 +83,7 @@ async function boot(): Promise<void> {
   else if (saved) sky.timeOfDay = saved.timeOfDay;
   const frozen = params.get('freeze') === '1';
 
-  const post = new Post(renderer, scene, rig.camera);
+  const post = new Post(renderer, scene, rig.camera, planet.radius);
   const input = new Input(renderer.domElement);
 
   if (params.get('demo') === '1') {
@@ -103,7 +102,6 @@ async function boot(): Promise<void> {
   const lifeMap = new LifeMap(life);
   const wreckView = new WreckView(eco.wreck);
   const labView = new LabView(planet);
-  const chamberView = new ChamberView(planet);
   const faunaView = new FaunaView(planet);
   const gardenView = new GardenView();
   const hud = new Hud(document.getElementById('hud') as HTMLElement);
@@ -122,13 +120,12 @@ async function boot(): Promise<void> {
     faunaView.object,
     wreckView.object,
     labView.object,
-    chamberView.object,
   );
   /** simulation speed multiplier, for testing */
   const speed = Number(params.get('speed') ?? 1);
   const tutorialParam = params.get('tutorial');
   const tutorial = tutorialParam === '0' ? null : new Tutorial(hud, saving, tutorialParam === '1');
-  const session = new Session({ seed, eco, robot, rig, gardener, hud, sky, sound, input, tutorial, saved, saving, speed });
+  const session = new Session({ renderer, seed, eco, robot, rig, gardener, hud, sky, sound, input, tutorial, saved, saving, speed });
 
   const resize = (): void => {
     renderer.setSize(innerWidth, innerHeight);
@@ -148,9 +145,10 @@ async function boot(): Promise<void> {
   /** seconds on the title screen, to keep the ship moving */
   let titleTime = 0;
 
-  const startIntro = (): Intro => {
+  /** @param held whether to stay on its opening shot, behind the Begin card */
+  const startIntro = (held = false): Intro => {
     mode = 'intro';
-    intro = new Intro(robot, rig, document.getElementById('hud') as HTMLElement, wreckView, labView, sound, planet, renderer);
+    intro = new Intro(held, robot, rig, document.getElementById('hud') as HTMLElement, wreckView, labView, sound, planet, renderer);
     scene.add(intro.object);
     return intro;
   };
@@ -167,10 +165,8 @@ async function boot(): Promise<void> {
     startIntro().skipTo(Number(params.get('intro')));
   } else if (params.get('title') === '0') startPlay();
   else if (newGameChosen && !saved) {
-    rig.setLevel('planet');
-    rig.snap();
-    robot.object.visible = labView.object.visible = false;
-    void waitToBegin().then(startIntro);
+    const waiting = startIntro(true);
+    void waitToBegin().then(() => waiting.begin());
   }
   else {
     rig.setLevel('planet');
@@ -212,7 +208,6 @@ async function boot(): Promise<void> {
     faunaView.sync(fauna, worldDt * speed);
     podView.sync(pods, worldDt * speed);
     labView.sync(worldDt, eco.chapter > 1);
-    chamberView.sync(eco.lab, eco.chapter > 1, worldDt);
     // the intro draws the wreck itself; on the title screen of a new game the ship is still whole
     if (mode === 'play' || saved) wreckView.sync(session.played + INTRO_AFTER_BREAKUP);
     else if (mode === 'title') wreckView.sync(titleTime - 600);
@@ -232,7 +227,9 @@ async function boot(): Promise<void> {
     // beyond the fog's far edge, plants are the colour of the fog anyway
     gardenView.cull(rig.camera, planet.radius, sky.fog.far);
     sound.sync(around);
+    session.afterRobot(worldDt);
     if (intro?.inShip) intro.renderShip();
+    else if (session.inLab) session.renderLab();
     else post.render();
     input.endFrame();
 

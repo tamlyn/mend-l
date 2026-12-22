@@ -65,7 +65,7 @@ export class Ecosystem {
     this.climate = new Climate(this.planet);
     this.garden = new Garden(this.planet, this.climate, new Rng(seed ^ 0x9a4d), this.taxonomy);
     this.library = new SeedLibrary(this.taxonomy);
-    this.lab = new Lab(this.taxonomy, this.library, new Rng(seed ^ 0x1ab5), this.planet.basin.beds.length);
+    this.lab = new Lab(this.taxonomy, this.library, new Rng(seed ^ 0x1ab5));
     this.life = new LifeField(this.planet);
     this.fauna = new Fauna(this.planet, this.garden, new Rng(seed ^ 0xfa07));
     this.wreck = new Wreck(this.planet);

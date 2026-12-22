@@ -5,8 +5,8 @@ import type { Planet } from '../sim/planet';
 import { PlantRenderer } from './plants';
 
 /** how many holograms on the landslide, and on the rest of the floor */
-const ON_SLIDE = 90;
-const ON_FLOOR = 110;
+const ON_SLIDE = 45;
+const ON_FLOOR = 90;
 /** how far from where the robot lands the nearest can be, in metres, so none stands in its face */
 const CLEARANCE = 7;
 /** catalogue species and how often each shows */

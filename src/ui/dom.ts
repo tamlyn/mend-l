@@ -10,7 +10,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: str
  * first click asks, the second starts again.
  */
 export function newGameButton(onConfirm: () => void): { button: HTMLButtonElement; reset: () => void } {
-  const button = el('button', '');
+  const button = el('button', 'btn');
   let sure = false;
   const reset = (): void => {
     sure = false;

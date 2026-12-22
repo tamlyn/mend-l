@@ -1,79 +1,103 @@
 import {
-  AmbientLight,
-  BoxGeometry,
   BufferGeometry,
   Color,
-  CylinderGeometry,
+  DoubleSide,
   EdgesGeometry,
-  ExtrudeGeometry,
-  Float32BufferAttribute,
+  Fog,
   Group,
+  HemisphereLight,
+  IcosahedronGeometry,
   InstancedBufferGeometry,
+  InstancedMesh,
   LineSegments,
   Matrix4,
   Mesh,
-  Path,
   PlaneGeometry,
-  PointLight,
-  Points,
   Quaternion,
   Scene,
-  Shape,
-  SphereGeometry,
+  TetrahedronGeometry,
   Vector2,
   Vector3,
   type BufferAttribute,
   type Camera,
 } from 'three';
-import { LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PointsNodeMaterial, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { dot, float, mix, normalWorld, normalize, pass, pow, saturate, vec3 } from 'three/tsl';
+import { LineBasicNodeMaterial, MeshBasicNodeMaterial, MeshStandardNodeMaterial, type RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { Rng } from '../core/Seed';
 import { CATALOGUE } from '../sim/catalogue';
 import { smoothstep } from '../sim/planet';
+import { Facets, VIVID, crumple, patchwork, ramp } from './facets';
 import { GrowBeam } from './gardenView';
 import { HOLOGRAM_COLOR, hologramMaterial } from './hologram';
+import { buildNebula } from './nebula';
 import { PlantRenderer, type PlantHandle } from './plants';
+import { vividPipeline } from './post';
+import { BED_HEIGHT, buildSeedBeds } from './seedBeds';
+import { HALF_WIDTH, HEIGHT, LIGHT, PALETTE, buildCorridor, type CorridorLights, type CorridorPlan } from './shipCorridor';
 
-// The corridor runs along -Z, in metres, with the floor at y = 0.
-const WIDTH = 5;
-const HEIGHT = 3.4;
-const FRONT = 6;
-const BACK = -12;
-const WALL = 0.3;
-/** the dented hull panel on the left wall, and the hole behind it */
+/** the dented hull panel on the left wall, and the hole behind it, in metres */
 const PANEL_Z = -1;
 const PANEL_Y = 1.4;
 /** roughly how far the patch's jagged edge reaches from its middle, in metres */
 const PATCH_RADIUS = 0.72;
 /** how much smaller than the patch the hole it covers is */
 const HOLE_SHRINK = 0.82;
+/** how far the hull's torn edge is peeled outwards, in metres */
+const PEEL = 0.55;
 /** how many corners the jagged edges have */
 const JAGS = 19;
-/** the window in the end wall */
-const WINDOW_WIDTH = 3.2;
-const WINDOW_HEIGHT = 1.4;
-const WINDOW_Y = 1.9;
-/** the seed beds down the right wall, and which one holds the seedling */
-const BED_X = 1.75;
-const BED_Z = [-3.5, -5.5, -7.5];
-const BED_RADIUS = 0.55;
-const BED_HEIGHT = 0.85;
-const SEEDLING_BED = 0;
-/** where along the ceiling the light strips are; the last is the flickering light 12 */
-const STRIPS = [3.5, 0, -3.5, -9];
+/** the seed beds, and what grows in each at what size; the first holds the seedling */
+const BEDS: { x: number; z: number; plant: string; scale: number }[] = [
+  { x: 1.5, z: -3, plant: 'Tuftling', scale: 0.85 },
+  { x: 1.5, z: -5, plant: 'Coral fan', scale: 0.7 },
+  { x: 1.5, z: -7, plant: 'Violet spire', scale: 0.5 },
+  { x: -1.5, z: -9, plant: 'Glow reed', scale: 0.55 },
+  { x: 1.5, z: -10, plant: 'Pip gourd', scale: 0.9 },
+  { x: -1.5, z: -14, plant: 'Puff tree', scale: 0.45 },
+  { x: 1.5, z: -15, plant: 'Glow reed', scale: 0.6 },
+  { x: -1.5, z: 9.5, plant: 'Coral fan', scale: 0.6 },
+  { x: 1.5, z: 11, plant: 'Violet spire', scale: 0.5 },
+];
+/** what grows along the shelves, and at what size */
+const SHELF_PLANTS: [name: string, scale: number][] = [
+  ['Tuftling', 0.5],
+  ['Rime moss', 0.75],
+  ['Pip gourd', 0.42],
+  ['Cloud spire', 0.3],
+  ['Ember fan', 0.4],
+  ['Sand gourd', 0.5],
+];
+const CORRIDOR: CorridorPlan = {
+  // long enough to fade into the haze at both ends
+  front: 16,
+  back: -20,
+  bulkheads: [8, -12],
+  lights: [13, 9, 5, 1, -3, -7, -11, -15, -19],
+  // only those round where the intro happens
+  shadowed: [1, -3, -7],
+  lamps: [
+    [-1.9, 2.3, 6, VIVID.magenta, 9],
+    [1.9, 2.3, 4, VIVID.teal, 9],
+    [1.6, 2.3, -5, VIVID.teal, 7],
+    [-1.9, 2.3, -6, VIVID.magenta, 10],
+    [1.9, 2.3, -12, VIVID.violet, 14],
+    [-1.9, 2.3, -14, VIVID.teal, 12],
+  ],
+};
+/** which of the ceiling lights is light 12, the flickering one */
+const LIGHT_12 = CORRIDOR.lights.indexOf(-7);
 /** how hard the breach pulls things out through the hole, in metres per second squared */
 const SUCTION = 9;
-const DEBRIS = 26;
-/** each ceiling light's brightness, in candela, and the ambient light's intensity */
-const LIGHT = 6;
-const AMBIENT = 0.45;
+const DEBRIS = 150;
+/** seconds over which the debris is pulled loose */
+const DEBRIS_SPREAD = 1.6;
+/** the ambient light's intensity, and the haze that the corridor fades into at both ends, in metres from the camera */
+const AMBIENT = 1.5;
+const FOG_NEAR = 7;
+const FOG_FAR = 46;
 const RED = new Color('#ff2a1a');
-const WHITE = new Color('#fff2e0');
-const HULL = new Color('#aaa29c');
-const SCORCHED = new Color('#7a6a64');
-const TRIM = new Color('#e0a23c');
-const DARK = new Color('#4a4252');
+const WHITE = new Color('#ffdcb8');
+const HAZE = new Color('#33206a');
+const RED_HAZE = new Color('#3a0a1c');
 
 /** what's happening in the ship, set by the intro each frame */
 export interface ShipState {
@@ -93,21 +117,22 @@ export interface ShipState {
 
 /**
  * The inside of the seed ship's genome lab module, where the intro opens: a
- * corridor with seed beds down one side, a dented hull panel and a window
- * onto the planet. It's a scene of its own, drawn from only a few camera
- * angles, with its own post pass because it isn't on the planet.
+ * long corridor (`buildCorridor`) with seed beds down one side, a dented
+ * hull patch and a window onto the planet at the far end. It's a scene of
+ * its own, drawn from only a few camera angles, with its own post pass
+ * because it isn't on the planet.
  */
 export class ShipInterior {
   readonly scene = new Scene();
   readonly beam = new GrowBeam();
-  readonly panelCenter = new Vector3(-WIDTH / 2, PANEL_Y, PANEL_Z);
+  readonly panelCenter = new Vector3(-HALF_WIDTH, PANEL_Y, PANEL_Z);
   /** the middle of the grown seedling */
   readonly plantCenter: Vector3;
-  readonly light12 = new Vector3(0, HEIGHT, STRIPS[3] as number);
+  readonly light12 = new Vector3(0, HEIGHT, CORRIDOR.lights[LIGHT_12] as number);
   private readonly pipeline: RenderPipeline;
-  private readonly lights: PointLight[] = [];
-  private readonly strips: MeshStandardNodeMaterial[] = [];
-  private readonly ambient = new AmbientLight(new Color('#9aa0c8'), AMBIENT);
+  private readonly lights: CorridorLights;
+  private readonly ambient = new HemisphereLight(new Color('#a08cff'), new Color('#d0509a'), AMBIENT);
+  private readonly haze = new Fog(HAZE.clone(), FOG_NEAR, FOG_FAR);
   private readonly panel: Mesh;
   private readonly panelMaterial: MeshStandardNodeMaterial;
   private readonly flat: Float32Array;
@@ -117,7 +142,10 @@ export class ShipInterior {
   private readonly plants: PlantRenderer;
   private readonly plantGhostGroup = new Group();
   private readonly seedling: PlantHandle;
-  private readonly debris: { mesh: Mesh; from: Vector3; delay: number }[] = [];
+  private readonly debris: InstancedMesh;
+  private readonly loose: { from: Vector3; delay: number; size: number; spin: Vector3 }[] = [];
+  /** the hull peeled back round the hole, glowing hot once the patch has blown out */
+  private readonly tear: Mesh;
   private plantKey = '';
   /** how far the patch's edge reaches at each of its jagged corners, round from +X */
   private readonly jags: number[];
@@ -126,15 +154,24 @@ export class ShipInterior {
     const s = this.scene;
     const rng = new Rng(0x5b1d);
     this.jags = Array.from({ length: JAGS }, (_, i) => PATCH_RADIUS * (i % 2 ? rng.range(0.78, 0.93) : rng.range(0.98, 1.15)));
-    this.buildShell();
-    this.buildOutside();
+    s.fog = this.haze;
+    s.add(this.ambient);
+    const hole = this.holeOutline();
+    const corridor = buildCorridor(s, { ...CORRIDOR, hole: { outline: hole, z: PANEL_Z } });
+    this.lights = corridor.lights;
+    this.tear = tearMesh(hole, rng);
+    s.add(this.tear);
+    const planet = barrenPlanet(rng);
+    planet.position.set(-20, -62, -260);
+    s.add(buildSeedBeds(BEDS, rng), buildNebula(400), planet);
 
-    this.panelMaterial = mat(SCORCHED, 0.6);
+    this.panelMaterial = new MeshStandardNodeMaterial({ color: PALETTE.scorched.clone(), roughness: 0.6, flatShading: true });
     const geo = this.patchGeometry();
     this.flat = (geo.getAttribute('position').array as Float32Array).slice();
     this.dented = dent(this.flat);
     this.panel = new Mesh(geo, this.panelMaterial);
-    this.panel.position.copy(this.panelCenter).setX(-WIDTH / 2 + 0.03);
+    this.panel.position.copy(this.panelCenter).setX(-HALF_WIDTH + 0.03);
+    this.panel.castShadow = this.panel.receiveShadow = true;
     this.panel.rotation.y = Math.PI / 2;
     s.add(this.panel);
 
@@ -143,13 +180,13 @@ export class ShipInterior {
     // only the jagged rim, since the triangles inside all lie flat
     const outline = new LineSegments(new EdgesGeometry(ghostGeometry), new LineBasicNodeMaterial({ color: HOLOGRAM_COLOR.clone().multiplyScalar(2) }));
     this.panelGhost.add(ghostPlane, outline);
-    this.panelGhost.position.copy(this.panelCenter).setX(-WIDTH / 2 + 0.06);
+    this.panelGhost.position.copy(this.panelCenter).setX(-HALF_WIDTH + 0.06);
     this.panelGhost.rotation.y = Math.PI / 2;
     s.add(this.panelGhost);
 
-    const spark = new BoxGeometry(0.03, 0.03, 0.03);
-    const sparkMat = new MeshBasicNodeMaterial({ color: new Color('#ffc070').multiplyScalar(4) });
-    for (let i = 0; i < 8; i++) {
+    const spark = new TetrahedronGeometry(0.035);
+    const sparkMat = new MeshBasicNodeMaterial({ color: new Color('#ffb060').multiplyScalar(2.5) });
+    for (let i = 0; i < 16; i++) {
       const m = new Mesh(spark, sparkMat);
       this.sparks.push(m);
       s.add(m);
@@ -158,49 +195,53 @@ export class ShipInterior {
     this.plants = new PlantRenderer(s);
     const ghosts = new PlantRenderer(this.plantGhostGroup, 'hologram');
     s.add(this.plantGhostGroup);
-    const bedTop = (i: number): Vector3 => new Vector3(BED_X, BED_HEIGHT, BED_Z[i] as number);
-    const place = (i: number, scale: number, yaw: number): Matrix4 =>
-      new Matrix4().compose(bedTop(i), new Quaternion().setFromAxisAngle(_y, yaw), new Vector3().setScalar(scale));
-    const starter = CATALOGUE[0]!.genome.traits;
-    this.seedling = this.plants.add(starter, place(SEEDLING_BED, 0.85, 0.6));
-    ghosts.update(ghosts.add(starter, place(SEEDLING_BED, 0.85, 0.6)), 1, 1, false);
-    for (const [bed, name, scale] of [
-      [1, 'Coral fan', 0.7],
-      [2, 'Violet spire', 0.5],
-    ] as const) {
-      const species = CATALOGUE.find((c) => c.name === name)!;
-      this.plants.update(this.plants.add(species.genome.traits, place(bed, scale, bed)), 1, 1, false);
+    const place = (at: Vector3, scale: number, yaw: number): Matrix4 =>
+      new Matrix4().compose(at, new Quaternion().setFromAxisAngle(_y, yaw), new Vector3().setScalar(scale));
+    const traits = (name: string): (typeof CATALOGUE)[number]['genome']['traits'] => CATALOGUE.find((c) => c.name === name)!.genome.traits;
+    const beds = BEDS.map((bed, i) => ({ ...bed, matrix: place(new Vector3(bed.x, BED_HEIGHT, bed.z), bed.scale, i + 0.6) }));
+    const seedbed = beds[0]!;
+    this.seedling = this.plants.add(traits(seedbed.plant), seedbed.matrix);
+    ghosts.update(ghosts.add(traits(seedbed.plant), seedbed.matrix), 1, 1, false);
+    for (const bed of beds.slice(1)) this.plants.update(this.plants.add(traits(bed.plant), bed.matrix), 1, 1, false);
+    for (const at of corridor.planters) {
+      const [name, scale] = rng.pick(SHELF_PLANTS);
+      this.plants.update(this.plants.add(traits(name), place(at, scale * rng.range(0.8, 1.2), rng.range(0, 6))), rng.range(0.7, 1), rng.chance(0.6) ? 1 : 0, false);
     }
-    this.plantCenter = bedTop(SEEDLING_BED).add(new Vector3(0, 0.5, 0));
+    this.plantCenter = new Vector3(seedbed.x, BED_HEIGHT + 0.5, seedbed.z);
 
-    const chunk = new BoxGeometry(0.12, 0.08, 0.1);
+    // leaves, petals and scraps of hull, torn loose by the breach
+    const scrap = new MeshStandardNodeMaterial({ roughness: 0.7, flatShading: true, side: DoubleSide });
+    this.debris = new InstancedMesh(new TetrahedronGeometry(0.1).scale(1, 0.35, 0.8), scrap, DEBRIS);
+    this.debris.frustumCulled = false;
     for (let i = 0; i < DEBRIS; i++) {
-      const mesh = new Mesh(chunk, mat(rng.pick([HULL, TRIM, DARK, SCORCHED]), 0.7));
-      mesh.scale.setScalar(rng.range(0.5, 2));
-      const from = new Vector3(rng.range(-2, 2), rng.range(0, 2.5), rng.range(-8, 3));
-      this.debris.push({ mesh, from, delay: rng.range(0, 1.2) });
-      mesh.visible = false;
-      s.add(mesh);
+      this.loose.push({
+        from: new Vector3(rng.range(-2.2, 2.2), rng.range(0, 3), rng.range(-12, 2)),
+        delay: rng.range(0, DEBRIS_SPREAD),
+        size: rng.chance(0.12) ? rng.range(1.5, 2.6) : rng.range(0.4, 1.1),
+        spin: new Vector3(rng.gauss(), rng.gauss(), rng.gauss()).normalize(),
+      });
+      this.debris.setColorAt(i, rng.pick([VIVID.teal, VIVID.magenta, VIVID.coral, VIVID.amber, PALETTE.plate, PALETTE.frame]));
     }
+    s.add(this.debris);
 
     s.add(this.beam.object);
-    const scenePass = pass(s, camera);
-    const color = scenePass.getTextureNode('output');
-    this.pipeline = new RenderPipeline(renderer, color.add(bloom(color, 0.7, 0.4, 0.8)));
+    this.pipeline = vividPipeline(renderer, s, camera);
   }
 
   sync(state: ShipState, t: number): void {
     this.syncPanel(state, t);
+    this.tear.visible = state.breach > 0;
     this.syncPlant(state);
     this.syncLights(state, t);
-    for (const d of this.debris) {
+    this.debris.visible = state.breach > 0;
+    if (!this.debris.visible) return;
+    for (const [i, d] of this.loose.entries()) {
       const since = state.breach - d.delay;
-      d.mesh.visible = since > 0;
-      if (since > 0) {
-        this.suction(d.from, since, d.mesh.position);
-        d.mesh.rotation.set(since * 7, since * 5, 0);
-      }
+      const at = this.suction(d.from, Math.max(0, since), _p);
+      _q.setFromAxisAngle(d.spin, since * 9);
+      this.debris.setMatrixAt(i, _m.compose(at, _q, _s.setScalar(since > 0 ? d.size : 0)));
     }
+    this.debris.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -224,7 +265,7 @@ export class ShipInterior {
     this.scene.traverse((o) => {
       // plants share their geometry with the garden's, so it must outlive them
       if (o instanceof Mesh && o.geometry instanceof InstancedBufferGeometry) return;
-      if (o instanceof Mesh || o instanceof LineSegments || o instanceof Points) o.geometry.dispose();
+      if (o instanceof Mesh || o instanceof LineSegments) o.geometry.dispose();
     });
   }
 
@@ -236,17 +277,17 @@ export class ShipInterior {
     pos.needsUpdate = true;
     this.panel.geometry.computeVertexNormals();
     this.panel.rotation.x = 0.14 * (1 - k);
-    this.panelMaterial.color.copy(SCORCHED).lerp(HULL, k);
+    this.panelMaterial.color.copy(PALETTE.scorched).lerp(PALETTE.plate, k);
     this.panelGhost.visible = state.panelGhost;
 
     if (state.breach > 0) {
       // blown out into space, tumbling
       const out = 0.5 * SUCTION * state.breach * state.breach;
-      this.panel.position.set(-WIDTH / 2 + 0.03 - out, PANEL_Y + out * 0.1, PANEL_Z);
+      this.panel.position.set(-HALF_WIDTH + 0.03 - out, PANEL_Y + out * 0.1, PANEL_Z);
       this.panel.rotation.set(state.breach * 3, Math.PI / 2 + state.breach * 2, 0);
     } else if (state.alarm > 0) {
       // the hull straining before it gives
-      this.panel.position.x = -WIDTH / 2 + 0.03 + Math.max(0, Math.sin(t * 23)) * 0.03 * Math.min(1, state.alarm);
+      this.panel.position.x = -HALF_WIDTH + 0.03 + Math.max(0, Math.sin(t * 23)) * 0.03 * Math.min(1, state.alarm);
     }
 
     const sparking = state.panel < 0.95 || state.alarm > 0;
@@ -255,7 +296,7 @@ export class ShipInterior {
       if (!s.visible) continue;
       // from the panel's torn top corner, falling
       const life = (t * 3 + i / this.sparks.length) % 1;
-      s.position.set(-WIDTH / 2 + 0.1 + life * 0.3, PANEL_Y + 0.6 - life * life * 0.9, PANEL_Z + 0.55 + (i % 3) * 0.05);
+      s.position.set(-HALF_WIDTH + 0.1 + life * 0.3, PANEL_Y + 0.6 - life * life * 0.9, PANEL_Z + 0.55 + (i % 3) * 0.05);
     }
   }
 
@@ -279,17 +320,22 @@ export class ShipInterior {
     const falter = state.breach > 0 && Math.sin(t * 31) > 0.6 ? 0.3 : 1;
     // the lights drop to emergency red, throbbing with the alarm
     const level = 1 - alarm * (0.75 - 0.45 * pulse);
-    for (const [i, light] of this.lights.entries()) {
+    for (const [i, light] of this.lights.spots.entries()) {
       light.color.copy(WHITE).lerp(RED, alarm * 0.8);
-      const on = i === this.lights.length - 1 && !state.light12 ? 0.15 : 1;
+      const on = i === LIGHT_12 && !state.light12 ? 0.15 : 1;
       light.intensity = LIGHT * on * falter * level;
     }
-    for (const [i, strip] of this.strips.entries()) {
-      const on = i === this.strips.length - 1 && !state.light12 ? 0.05 : 1;
-      strip.emissive.copy(WHITE).lerp(RED, alarm);
-      strip.emissiveIntensity = 2.5 * on * falter * level;
+    for (const [i, fitting] of this.lights.fittings.entries()) {
+      const on = i === LIGHT_12 && !state.light12 ? 0.05 : 1;
+      fitting.emissive.copy(WHITE).lerp(RED, alarm);
+      fitting.emissiveIntensity = 1.8 * on * falter * level;
     }
-    this.ambient.intensity = AMBIENT * (1 - alarm * 0.6);
+    for (const { light, color, intensity } of this.lights.lamps) {
+      light.color.copy(color).lerp(RED, alarm * 0.55);
+      light.intensity = intensity * falter * (1 - alarm * (0.55 - 0.35 * pulse));
+    }
+    this.ambient.intensity = AMBIENT * (1 - alarm * 0.55);
+    this.haze.color.copy(HAZE).lerp(RED_HAZE, alarm);
   }
 
   /** how far the patch's jagged edge is from its middle in the direction `angle`, round from +X */
@@ -320,125 +366,53 @@ export class ShipInterior {
     return geo;
   }
 
-  private buildShell(): void {
-    const s = this.scene;
-    const hull = mat(HULL, 0.6);
-    const trim = mat(TRIM, 0.55);
-    const dark = mat(DARK, 0.85);
-    const add = (w: number, h: number, d: number, x: number, y: number, z: number, m: MeshStandardNodeMaterial): Mesh => {
-      const mesh = new Mesh(new BoxGeometry(w, h, d), m);
-      mesh.position.set(x, y, z);
-      s.add(mesh);
-      return mesh;
-    };
-    const length = FRONT - BACK;
-    const mid = (FRONT + BACK) / 2;
-    add(WIDTH + WALL * 2, WALL, length, 0, -WALL / 2, mid, dark);
-    add(0.5, 0.01, length, 0, 0.005, mid, trim);
-    add(WIDTH + WALL * 2, WALL, length, 0, HEIGHT + WALL / 2, mid, hull);
-    add(WALL, HEIGHT, length, WIDTH / 2 + WALL / 2, HEIGHT / 2, mid, hull);
-    add(WIDTH, HEIGHT, WALL, 0, HEIGHT / 2, FRONT + WALL / 2, hull);
-
-    // the left wall, round the jagged hole behind the patch, extruded from its outline seen from the corridor
-    const wall = new Shape([
-      new Vector2(-FRONT, 0),
-      new Vector2(-BACK, 0),
-      new Vector2(-BACK, HEIGHT),
-      new Vector2(-FRONT, HEIGHT),
-    ]);
-    const hole = Array.from({ length: JAGS * 2 }, (_, i) => {
+  /** the jagged hole the patch covers, in the left wall's own plane as (-z, y) */
+  private holeOutline(): Vector2[] {
+    return Array.from({ length: JAGS * 2 }, (_, i) => {
       const angle = (i / (JAGS * 2)) * Math.PI * 2;
       const r = this.edgeAt(angle) * HOLE_SHRINK;
       return new Vector2(-PANEL_Z + Math.cos(angle) * r, PANEL_Y + Math.sin(angle) * r);
     });
-    wall.holes.push(new Path(hole));
-    // the shape's x runs back down the corridor, and its extrusion goes out through the hull
-    const wallGeometry = new ExtrudeGeometry(wall, { depth: WALL, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-WIDTH / 2 - WALL, 0, 0);
-    s.add(new Mesh(wallGeometry, hull));
-
-    // the end wall, round the window
-    const bz = BACK - WALL / 2;
-    const w0 = WINDOW_Y - WINDOW_HEIGHT / 2;
-    const w1 = WINDOW_Y + WINDOW_HEIGHT / 2;
-    const side = (WIDTH - WINDOW_WIDTH) / 2;
-    add(side, HEIGHT, WALL, -WIDTH / 2 + side / 2, HEIGHT / 2, bz, hull);
-    add(side, HEIGHT, WALL, WIDTH / 2 - side / 2, HEIGHT / 2, bz, hull);
-    add(WINDOW_WIDTH, w0, WALL, 0, w0 / 2, bz, hull);
-    add(WINDOW_WIDTH, HEIGHT - w1, WALL, 0, (HEIGHT + w1) / 2, bz, hull);
-    add(WINDOW_WIDTH + 0.2, 0.12, 0.2, 0, w0, BACK, trim);
-
-    // ribs every couple of metres, missing where the panel is
-    for (let z = FRONT - 1.5; z > BACK; z -= 2.5) {
-      const nearPanel = Math.abs(z - PANEL_Z) < 1.1;
-      add(0.12, HEIGHT, 0.25, WIDTH / 2 - 0.06, HEIGHT / 2, z, trim);
-      if (!nearPanel) add(0.12, HEIGHT, 0.25, -WIDTH / 2 + 0.06, HEIGHT / 2, z, trim);
-      add(WIDTH, 0.12, 0.25, 0, HEIGHT - 0.06, z, trim);
-    }
-    // more panels like the dented one, so it's one of a row
-    const panel = mat(HULL.clone().offsetHSL(0, 0, -0.06), 0.55);
-    for (const z of [3, -5, -8.5]) add(0.04, 1.4, 1.4, -WIDTH / 2 + 0.02, PANEL_Y, z, panel);
-    // pipes along the top corners
-    for (const x of [-1, 1]) {
-      const pipe = new Mesh(new CylinderGeometry(0.09, 0.09, length, 8), dark);
-      pipe.rotation.x = Math.PI / 2;
-      pipe.position.set(x * (WIDTH / 2 - 0.25), HEIGHT - 0.3, mid);
-      s.add(pipe);
-    }
-
-    for (const z of STRIPS) {
-      const strip = mat(WHITE, 0.4);
-      strip.emissive = WHITE.clone();
-      strip.emissiveIntensity = 2.5;
-      add(0.5, 0.05, 1.8, 0, HEIGHT - 0.03, z, strip);
-      this.strips.push(strip);
-      const light = new PointLight(WHITE, LIGHT, 14, 1.6);
-      light.position.set(0, HEIGHT - 0.4, z);
-      s.add(light);
-      this.lights.push(light);
-    }
-    s.add(this.ambient);
-
-    const soil = mat(new Color('#5a3e36'), 0.95);
-    const rim = mat(new Color('#8ffff0'), 0.3);
-    rim.emissive = new Color('#8ffff0');
-    rim.emissiveIntensity = 1.2;
-    for (const z of BED_Z) {
-      const pot = new Mesh(new CylinderGeometry(BED_RADIUS, BED_RADIUS * 1.1, BED_HEIGHT, 8), hull);
-      pot.position.set(BED_X, BED_HEIGHT / 2, z);
-      const top = new Mesh(new CylinderGeometry(BED_RADIUS * 0.86, BED_RADIUS * 0.86, 0.02, 8), soil);
-      top.position.set(BED_X, BED_HEIGHT + 0.005, z);
-      const ring = new Mesh(new CylinderGeometry(BED_RADIUS * 1.01, BED_RADIUS * 1.01, 0.05, 8), rim);
-      ring.position.set(BED_X, BED_HEIGHT - 0.06, z);
-      s.add(pot, top, ring);
-    }
-  }
-
-  /** stars all round, and the planet below the window */
-  private buildOutside(): void {
-    const rng = new Rng(0x57a2);
-    const stars: number[] = [];
-    for (let i = 0; i < 1500; i++) {
-      const v = new Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize().multiplyScalar(400);
-      stars.push(v.x, v.y, v.z);
-    }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(stars, 3));
-    this.scene.add(new Points(geo, new PointsNodeMaterial({ color: new Color('#ffffff').multiplyScalar(1.5) })));
-
-    const planet = new MeshBasicNodeMaterial();
-    const sun = normalize(vec3(1, 0.7, 0.4));
-    const lit = saturate(dot(normalWorld, sun).mul(0.9).add(0.05));
-    const night = vec3(0.03, 0.02, 0.06);
-    const day = vec3(0.46, 0.36, 0.36);
-    // a thin haze of atmosphere round its edge
-    const edge = pow(float(1).sub(saturate(dot(normalWorld, vec3(0, 0, 1)))), 3);
-    planet.colorNode = mix(night, day, lit.mul(lit.oneMinus().mul(0.5).add(0.5))).add(vec3(0.5, 0.4, 0.7).mul(edge).mul(lit.add(0.15)));
-    const ball = new Mesh(new SphereGeometry(75, 48, 32), planet);
-    ball.position.set(-20, -62, -260);
-    this.scene.add(ball);
   }
 }
 
+/** the barren planet from out in space, its faces shaded by the sun once and for all, 75 m in radius */
+export function barrenPlanet(rng: Rng): Mesh {
+  const facets = new Facets(rng, 0.6);
+  const ground = patchwork([new Color('#8a5a6a'), new Color('#d09a80'), new Color('#7a68a8')], 22, 9);
+  const sun = new Vector3(0.6, 0.7, 0.4).normalize();
+  const color = new Color();
+  facets.add(crumple(new IcosahedronGeometry(75, 14), 1.1, rng), (p, normal) => {
+    const lit = Math.max(0, normal.dot(sun));
+    // a haze of atmosphere towards its edge
+    const edge = Math.pow(1 - Math.abs(p.z) / 75, 3);
+    return color.copy(ground(p)).multiplyScalar(0.18 + lit).lerp(_haze.set('#b08aff'), edge * 0.6);
+  });
+  return new Mesh(facets.build(), new MeshBasicNodeMaterial({ vertexColors: true, fog: false }));
+}
+
+/** the hull round the hole, burst outwards into jagged petals, white hot at the hole's edge */
+function tearMesh(hole: Vector2[], rng: Rng): Mesh {
+  const facets = new Facets(rng, 1.5);
+  const heat = [new Color('#ffc46a').multiplyScalar(1.3), new Color('#ff7a3a'), VIVID.magenta, VIVID.violet];
+  const at = (p: Vector2, scale: number, x: number): Vector3 =>
+    new Vector3(-HALF_WIDTH + x, PANEL_Y + (p.y - PANEL_Y) * scale, -(-PANEL_Z + (p.x + PANEL_Z) * scale));
+  const color = new Color();
+  for (let i = 0; i < hole.length; i++) {
+    const a = hole[i] as Vector2;
+    const b = hole[(i + 1) % hole.length] as Vector2;
+    const paint = (k: number): Color => ramp(heat, k + rng.range(-0.1, 0.1), color).clone();
+    // a rim of scorched splinters on the inside wall
+    const reach = rng.range(1.04, 1.26);
+    facets.triangle(at(a, 1, 0.012), at(b, 1, 0.012), at(a.clone().lerp(b, 0.5), reach, 0.05), paint(0.35 * reach));
+    // and petals peeled out through the skin
+    const out = -PEEL * rng.range(0.5, 1);
+    facets.triangle(at(a, 1, 0), at(b, 1, 0), at(a.clone().lerp(b, 0.5), rng.range(0.85, 1), out), paint(0.15));
+  }
+  const mesh = new Mesh(facets.build(), new MeshBasicNodeMaterial({ vertexColors: true, side: DoubleSide }));
+  mesh.visible = false;
+  return mesh;
+}
 
 /** pushes a dent into the middle of a flat panel and crumples its corner */
 function dent(flat: Float32Array): Float32Array {
@@ -453,11 +427,12 @@ function dent(flat: Float32Array): Float32Array {
   return out;
 }
 
-function mat(color: Color, roughness: number): MeshStandardNodeMaterial {
-  return new MeshStandardNodeMaterial({ color: color.clone(), roughness, flatShading: true });
-}
-
 const _y = new Vector3(0, 1, 0);
 const _h = new Vector3();
+const _p = new Vector3();
+const _s = new Vector3();
+const _q = new Quaternion();
+const _m = new Matrix4();
+const _haze = new Color();
 /** the way out through the hole */
 const _out = new Vector3(-1, 0.05, 0.1).normalize();

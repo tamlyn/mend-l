@@ -18,7 +18,7 @@ export interface TutorialWorld {
   /** whether there's pollen in the canister */
   carrying: boolean;
   menuOpened: boolean;
-  labOpened: boolean;
+  bankOpened: boolean;
 }
 
 interface Step {
@@ -98,7 +98,7 @@ const STEPS: Step[] = [
   },
   {
     id: 'cross',
-    text: "Take the pollen back to the lab and click the lab to open it. Plant a seed on one of its beds with the pollen, and the grow ray will have a head of seeds ready in seconds. The lab's primer explains how genes are passed on.",
+    text: "Take the pollen back to the lab and click it to go inside.",
     ready: (w) => w.chapter > 1 && w.carrying,
     done: (w) => w.tally.crossed > 0,
   },
@@ -110,9 +110,9 @@ const STEPS: Step[] = [
   },
   {
     id: 'bank',
-    text: 'Press {G} anywhere to look through the genome bank and compare every plant you\'ve scanned.',
+    text: 'Press {G} out here to look through the genome bank.',
     ready: (w) => w.chapter > 1 && w.tally.scanned > 0,
-    done: (w, shown) => w.labOpened || shown > 15,
+    done: (w, shown) => w.bankOpened || shown > 15,
   },
   {
     id: 'mission',

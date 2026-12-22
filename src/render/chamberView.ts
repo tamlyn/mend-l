@@ -1,111 +1,109 @@
-import { Color, CylinderGeometry, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { heightFromTrait } from '../sim/genome';
+import { Group, InstancedMesh, Matrix4, Quaternion, TetrahedronGeometry, Vector3 } from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import type { Traits } from '../sim/genome';
 import { stageOf, type Experiment, type Lab } from '../sim/lab';
-import type { Planet } from '../sim/planet';
 import { GrowBeam, grownFraction } from './gardenView';
-import { PlantRenderer, type PlantHandle } from './plants';
+import { matureHeight, plantGeometry, shapeOf } from './plantMesh';
+import { PlantRenderer, plantColors, type PlantHandle } from './plants';
 
-/** how high a bed's soil is above the ground, in metres */
-const BED_HEIGHT = 0.3;
-/** where the grow ray comes from, above the lab's dome, in metres above the ground */
-const EMITTER_HEIGHT = 3.6;
+/** the biggest a plant on a bed gets, as the radius of a ball round it, in metres */
+const FIT = 0.75;
+/** how high above the soil the grow ray comes from, in metres */
+const EMITTER = 2.35;
+/** grains of pollen that fall while a flower's open */
+const GRAINS = 40;
 
 interface Bed {
   /** where a plant on it stands */
   readonly top: Vector3;
-  readonly up: Vector3;
   readonly beam: GrowBeam;
-  plant: { experiment: Experiment; group: Group; renderer: PlantRenderer; handle: PlantHandle; key: string } | null;
+  readonly pollen: InstancedMesh;
+  plant: { experiment: Experiment; group: Group; renderer: PlantRenderer; handle: PlantHandle; scale: number; key: string } | null;
 }
 
 /**
- * The lab's growing beds, and what's growing on them under the lab's grow
- * ray. Each plant gets its own little batch, dropped when its seeds are
- * collected, because the garden's batches never give plants back.
+ * What's growing on the lab's beds: each plant shoots up under the grow ray,
+ * its flowers open and the chosen pollen drifts down on them. Each gets its
+ * own little batch, dropped when its seeds are collected, because the
+ * garden's batches never give plants back.
  */
 export class ChamberView {
   readonly object = new Group();
   private readonly beds: Bed[];
-  private readonly emitter: Vector3;
+  private t = 0;
 
-  constructor(planet: Planet) {
-    const { lab, beds } = planet.basin;
-    this.emitter = planet.surfacePoint(lab.dir).addScaledVector(lab.dir, EMITTER_HEIGHT);
-    const frame = material(new Color('#d8d0c8'), 0.5);
-    const soil = material(new Color('#5a3e36'), 0.95);
-    const rim = material(new Color('#8ffff0'), 0.3);
-    rim.emissive = new Color('#8ffff0');
-    rim.emissiveIntensity = 1.2;
-    this.beds = beds.map(({ dir, radius }) => {
-      const up = dir.clone();
-      const ground = planet.surfacePoint(dir);
-      const turn = new Quaternion().setFromUnitVectors(_y, up);
-      const box = new Group();
-      box.position.copy(ground);
-      box.quaternion.copy(turn);
-      const add = (mesh: Mesh, y: number): void => {
-        mesh.position.y = y;
-        mesh.castShadow = mesh.receiveShadow = true;
-        box.add(mesh);
-      };
-      // sunk a little, so it sits flush on sloping facets
-      add(new Mesh(new CylinderGeometry(radius, radius * 1.08, BED_HEIGHT + 0.3, 8), frame), (BED_HEIGHT - 0.3) / 2);
-      add(new Mesh(new CylinderGeometry(radius * 0.86, radius * 0.86, 0.04, 8), soil), BED_HEIGHT + 0.01);
-      add(new Mesh(new CylinderGeometry(radius * 1.01, radius * 1.01, 0.05, 8), rim), BED_HEIGHT - 0.05);
-      this.object.add(box);
-      const bed: Bed = { top: ground.clone().addScaledVector(up, BED_HEIGHT), up, beam: new GrowBeam(), plant: null };
-      this.object.add(bed.beam.object);
+  /** @param tops where a plant on each bed stands */
+  constructor(tops: Vector3[]) {
+    this.beds = tops.map((top) => {
+      const pollen = new InstancedMesh(new TetrahedronGeometry(0.028), new MeshBasicNodeMaterial(), GRAINS);
+      pollen.frustumCulled = false;
+      const bed: Bed = { top, beam: new GrowBeam(), pollen, plant: null };
+      this.object.add(bed.beam.object, pollen);
       return bed;
     });
-    this.object.visible = false;
   }
 
-  /** @param found whether the robot has found the lab, which sets its beds out */
-  sync(lab: Lab, found: boolean, dt: number): void {
-    this.object.visible = found;
-    if (!found) return;
+  sync(lab: Lab, dt: number): void {
+    this.t += dt;
     for (const [i, bed] of this.beds.entries()) {
       const e = lab.beds[i] ?? null;
       if (bed.plant?.experiment !== e) this.replant(bed, e);
       const plant = bed.plant;
-      if (!plant) {
-        bed.beam.hide();
-        continue;
-      }
+      bed.pollen.visible = false;
+      bed.beam.hide();
+      if (!plant) continue;
       const { growth, bloom, seeded } = stageOf(plant.experiment);
       const key = `${Math.round(growth * 200)}:${Math.round(bloom * 20)}:${seeded}`;
       if (key !== plant.key) {
         plant.key = key;
         plant.renderer.update(plant.handle, growth, bloom, seeded);
       }
-      if (plant.experiment.harvest) {
-        bed.beam.hide();
-        continue;
-      }
-      const height = heightFromTrait(plant.experiment.seed.genome.traits.height) * grownFraction(growth);
-      bed.beam.show(this.emitter, _v.copy(bed.top).addScaledVector(bed.up, height * 0.5), dt);
+      if (plant.experiment.harvest) continue;
+      const height = matureHeight(shapeOf(plant.experiment.seed.genome.traits)) * plant.scale;
+      const from = _a.copy(bed.top).setY(bed.top.y + EMITTER);
+      bed.beam.show(from, _v.copy(bed.top).setY(bed.top.y + height * grownFraction(growth) * 0.5), dt);
+      if (bloom > 0 && !seeded) this.dust(bed, height);
     }
+  }
+
+  /** pollen spiralling down round the flowers */
+  private dust(bed: Bed, height: number): void {
+    bed.pollen.visible = true;
+    for (let i = 0; i < GRAINS; i++) {
+      const k = (this.t * 0.5 + i / GRAINS) % 1;
+      const angle = i * 2.4 + this.t * 1.5;
+      const r = 0.12 + 0.45 * ((i * 0.618) % 1);
+      _v.set(Math.cos(angle) * r, height + 0.5 - k * (height + 0.3), Math.sin(angle) * r).add(bed.top);
+      bed.pollen.setMatrixAt(i, _m.compose(_v, _q.setFromAxisAngle(_y, angle * 2), _s.setScalar(Math.sin(k * Math.PI))));
+    }
+    bed.pollen.instanceMatrix.needsUpdate = true;
   }
 
   private replant(bed: Bed, e: Experiment | null): void {
     if (bed.plant) this.object.remove(bed.plant.group);
     bed.plant = null;
     if (!e) return;
+    const { traits } = e.seed.genome;
     const group = new Group();
     const renderer = new PlantRenderer(group);
-    const matrix = _m.compose(bed.top, _q.setFromUnitVectors(_y, bed.up), _s.setScalar(1));
-    bed.plant = { experiment: e, group, renderer, handle: renderer.add(e.seed.genome.traits, matrix), key: '' };
+    const scale = fit(traits, FIT);
+    const handle = renderer.add(traits, new Matrix4().compose(bed.top, new Quaternion(), new Vector3().setScalar(scale)));
+    bed.plant = { experiment: e, group, renderer, handle, scale, key: '' };
+    (bed.pollen.material as MeshBasicNodeMaterial).color = plantColors(e.pollen.genome.traits).petal.multiplyScalar(1.5);
     this.object.add(group);
   }
 }
 
-function material(color: Color, roughness: number): MeshStandardNodeMaterial {
-  return new MeshStandardNodeMaterial({ color, roughness, flatShading: true });
+/** how much to shrink a plant by to fit it in a ball of this radius; small ones stay as they are */
+export function fit(traits: Traits, radius: number): number {
+  const { body } = plantGeometry(traits);
+  if (!body.boundingSphere) body.computeBoundingSphere();
+  return Math.min(1, radius / body.boundingSphere!.radius);
 }
 
-const _m = new Matrix4();
-const _q = new Quaternion();
-const _s = new Vector3();
+const _a = new Vector3();
 const _v = new Vector3();
+const _s = new Vector3();
+const _q = new Quaternion();
+const _m = new Matrix4();
 const _y = new Vector3(0, 1, 0);

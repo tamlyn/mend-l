@@ -1,0 +1,1315 @@
+/*
+ * Everything drawn over the canvas. Panels are cut like the game's own
+ * low-poly models: corners sliced off, and faces catching different light.
+ */
+:root {
+  --ink: #f6ecff;
+  --teal: #5ff0e0;
+  --amber: #ffc861;
+  --magenta: #ff6fc0;
+  --coral: #ff8f78;
+  --night: #1a1040;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05040c;
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  color: var(--ink);
+}
+[hidden] {
+  display: none !important;
+}
+#app,
+#app canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#error {
+  position: fixed;
+  left: 16px;
+  top: 14px;
+  max-width: 420px;
+  font-size: 13px;
+  text-shadow: 0 1px 2px #0008;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+/*
+ * A cut panel: --edge shows round the rim, and --face fills it. They're
+ * drawn on pseudo-elements so badges and such can hang over the corners.
+ */
+.facet {
+  --cut: 14px;
+  --edge: linear-gradient(135deg, #5ff0e0, #7a5cf0 38%, #ff6fc0 72%, #ffc861);
+  --face:
+    linear-gradient(128deg, #7a5cf04d 0 26%, transparent 26.2%), linear-gradient(232deg, #ff6fc033 0 20%, transparent 20.2%),
+    linear-gradient(38deg, #5ff0e02b 0 17%, transparent 17.2%), linear-gradient(318deg, #4a2c9066 0 30%, transparent 30.2%), #1e1246ee;
+  position: relative;
+  isolation: isolate;
+}
+.facet::before,
+.facet::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--edge);
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut) * 0.5) 0,
+    100% calc(var(--cut) * 0.5),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    calc(var(--cut) * 0.5) 100%,
+    0 calc(100% - var(--cut) * 0.5),
+    0 var(--cut)
+  );
+}
+.facet::after {
+  inset: 1.5px;
+  background: var(--face);
+}
+.btn {
+  padding: 9px 20px;
+  border: 0;
+  cursor: pointer;
+  background: linear-gradient(115deg, #ffffff24 0 42%, #ffffff12 42.4%);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  transition: filter 0.15s;
+}
+.btn:hover {
+  filter: brightness(1.35);
+}
+.btn.primary {
+  color: #160c34;
+  font-weight: 700;
+  background: linear-gradient(115deg, #a8fff4 0 34%, #5ff0e0 34.4% 70%, #3fcfd0 70.4%);
+}
+.btn.primary:hover {
+  filter: brightness(1.12);
+}
+.btn:disabled {
+  filter: grayscale(0.8) opacity(0.45);
+  cursor: default;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 0.86em;
+  font-weight: 600;
+  text-align: center;
+  color: #160c34;
+  background: linear-gradient(115deg, #fff 0 45%, #d8c8f4 45.5%);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.portrait {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+.gem {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px #0008);
+}
+.gems {
+  display: inline-flex;
+  gap: 2px;
+}
+/* a bar with slanted ends */
+.meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  background: #ffffff24;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+.meter .fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--coral), var(--amber));
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+}
+
+/* The HUD */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-size: 13px;
+  text-shadow: 0 1px 2px #0006;
+}
+#hud .bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+#hud .hint {
+  min-height: 20px;
+  font-size: 15px;
+  font-weight: 500;
+  text-shadow:
+    0 0 6px #000a,
+    0 1px 2px #000c;
+}
+#hud .hotbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+#hud .slot {
+  --cut: 12px;
+  --edge: #ffffff40;
+  pointer-events: auto;
+  width: 62px;
+  height: 66px;
+  padding: 6px 0 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition:
+    width 0.18s,
+    height 0.18s;
+}
+#hud .slot .portrait {
+  margin: 0 auto;
+}
+#hud .slot:hover {
+  --edge: #ffffffb0;
+}
+#hud .slot.selected {
+  --edge: linear-gradient(135deg, #fff2c0, var(--amber) 50%, var(--coral));
+  --face:
+    linear-gradient(128deg, #ffc86140 0 30%, transparent 30.3%), linear-gradient(232deg, #ff6fc04d 0 28%, transparent 28.3%),
+    linear-gradient(20deg, #5ff0e033 0 24%, transparent 24.3%), #352068f2;
+  width: 92px;
+  height: 100px;
+}
+#hud .slot.selected .portrait {
+  width: 70px;
+  height: 70px;
+}
+#hud .slot .name {
+  position: absolute;
+  left: -20px;
+  right: -20px;
+  bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#hud .slot .key {
+  position: absolute;
+  left: 9px;
+  top: 5px;
+  font-size: 10px;
+  opacity: 0.55;
+}
+#hud .slot .count,
+.lab .tile .count {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  min-width: 14px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  text-shadow: none;
+  color: #160c34;
+  background: linear-gradient(115deg, #ffe2a0 0 45%, var(--amber) 45.5%);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+#hud .empty {
+  opacity: 0.7;
+}
+/* energy, as a strip of triangles that light up */
+#hud .energy {
+  width: 320px;
+  height: 14px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 14' preserveAspectRatio='none'%3E%3Cpath d='M1 13 L10 1 L19 13Z M11.5 0 L20 11.5 L20 0Z M8.5 0 L0 11.5 L0 0Z'/%3E%3C/svg%3E")
+    0 0 / 20px 14px repeat-x;
+}
+#hud .energy .track {
+  height: 100%;
+  background: #1a1040c0;
+}
+#hud .energy .fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7a5cf0, #3fcfd0 40%, #a8fff4);
+  transition: width 0.2s;
+}
+#hud .pollen {
+  --cut: 9px;
+  --edge: linear-gradient(90deg, var(--magenta), #7a5cf0);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 16px;
+  font-size: 12px;
+}
+#hud .pollen .item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#hud .swatch {
+  width: 11px;
+  height: 14px;
+  clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%);
+}
+#hud .label,
+.label,
+.lab h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--teal);
+}
+#hud .scan,
+#hud .goal {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 244px;
+  padding: 14px 18px;
+}
+#hud .scan .top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#hud .scan .title {
+  font-size: 17px;
+  font-weight: 700;
+}
+#hud .scan .status {
+  margin-top: 2px;
+  opacity: 0.8;
+}
+#hud .scan .trait:first-of-type {
+  margin-top: 10px;
+}
+#hud .goal {
+  left: 50%;
+  right: auto;
+  width: 320px;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#hud .goal p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#hud .goal .key {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+#hud .goal .key .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+#hud .card {
+  --cut: 26px;
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: 370px;
+  padding: 24px 28px;
+  text-align: center;
+  pointer-events: auto;
+  animation: rise 1.2s ease-out;
+}
+#hud .card .title {
+  margin: 4px 0 8px;
+  font-size: 30px;
+  font-weight: 700;
+}
+#hud .card p {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+#hud .card .buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 16px;
+}
+#hud .trait {
+  display: grid;
+  grid-template-columns: 60px 1fr 62px;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+  font-size: 12px;
+}
+#hud .trait .label {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: inherit;
+}
+#hud .trait .bar {
+  height: 6px;
+  background: #ffffff24;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+#hud .trait .bar .fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--coral), var(--amber));
+}
+#hud .trait .value {
+  text-align: right;
+  opacity: 0.8;
+}
+#hud .toasts {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+#hud .toast {
+  --cut: 10px;
+  padding: 9px 20px;
+  font-size: 15px;
+  font-weight: 500;
+  animation: fade-in 0.25s ease-out;
+  transition:
+    opacity 0.8s,
+    transform 0.8s;
+}
+#hud .toast.gone {
+  opacity: 0;
+  transform: translateY(-12px);
+}
+#hud .marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: -10px 0 0 -10px;
+}
+#hud .marker .arrow {
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(90deg, currentColor 50%, color-mix(in srgb, currentColor, #000 30%) 50%);
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+}
+#hud .marker .arrow.here {
+  width: 15px;
+  height: 15px;
+  clip-path: none;
+}
+#hud .marker .label {
+  font-size: 12px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+#hud .tutorial {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 290px;
+  padding: 14px 18px;
+  animation: fade-in 0.5s ease-out;
+}
+#hud .tutorial p {
+  margin: 6px 0 8px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#hud .tutorial .skip {
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+#hud .tutorial .skip:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+/* The intro's visor */
+#hud .visor {
+  position: absolute;
+  inset: 0;
+  --ink: #8fd0ff;
+  --split: 0px;
+  color: var(--ink);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 3px #000d,
+    0 0 8px #4fb4ff88,
+    var(--split) 0 0 #ff4a6a99,
+    calc(-1 * var(--split)) 0 0 #4affe099;
+}
+#hud .visor .frame {
+  position: absolute;
+  inset: 0;
+  /* the visor darkens towards its edges, which keeps the HUD's text readable */
+  background: radial-gradient(ellipse at center, transparent 50%, #05081099 100%);
+}
+#hud .visor .corner {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border: 0 solid var(--ink);
+  opacity: 0.7;
+}
+#hud .visor .corner.tl {
+  left: 4vw;
+  top: 5vh;
+  border-width: 2px 0 0 2px;
+}
+#hud .visor .corner.tr {
+  right: 4vw;
+  top: 5vh;
+  border-width: 2px 2px 0 0;
+}
+#hud .visor .corner.bl {
+  left: 4vw;
+  bottom: 5vh;
+  border-width: 0 0 2px 2px;
+}
+#hud .visor .corner.br {
+  right: 4vw;
+  bottom: 5vh;
+  border-width: 0 2px 2px 0;
+}
+#hud .visor .header {
+  position: absolute;
+  left: calc(4vw + 22px);
+  top: calc(5vh + 18px);
+  font-size: 12px;
+  opacity: 0.75;
+}
+#hud .visor .tasks {
+  position: absolute;
+  left: calc(4vw + 22px);
+  top: calc(5vh + 44px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#hud .visor .tasks li {
+  margin-bottom: 6px;
+  animation: type-in 0.4s steps(12);
+}
+#hud .visor .tasks li::before {
+  content: '▢ ';
+}
+#hud .visor .tasks li.done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+#hud .visor .tasks li.done::before {
+  content: '✓ ';
+}
+#hud .visor .target {
+  position: absolute;
+  left: 0;
+  top: 0;
+  --c: var(--ink);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 16px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 16px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 2px 16px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 16px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 2px 16px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 16px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 2px 16px no-repeat;
+}
+#hud .visor .target .label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+  font-size: 12px;
+}
+#hud .visor .lines {
+  position: absolute;
+  left: calc(4vw + 22px);
+  bottom: calc(5vh + 18px);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#hud .visor .message {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  transform: translateX(-50%);
+  font-size: 30px;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+  /* set as it should read, glyphs and all */
+  text-transform: none;
+}
+#hud .visor .alert {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42%;
+  padding: 14px 0;
+  text-align: center;
+  font-size: 34px;
+  letter-spacing: 0.4em;
+  color: #ffe4dc;
+  text-shadow:
+    0 0 14px #ff2a2a,
+    var(--split) 0 0 #ffb04a99,
+    calc(-1 * var(--split)) 0 0 #4affe099;
+  border-block: 2px solid #ff6a5acc;
+  background: #2a0000aa;
+  animation: blink 0.5s steps(2) infinite;
+}
+#hud .visor .static {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  mix-blend-mode: screen;
+}
+#hud .visor .flash,
+#hud .visor .fade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+#hud .visor .fade {
+  background: #000;
+}
+#hud .visor .skip {
+  position: absolute;
+  left: 50%;
+  bottom: 2.5vh;
+  transform: translateX(-50%);
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #f0e6f6;
+  text-shadow: 0 1px 2px #0008;
+  opacity: 0.45;
+}
+@keyframes type-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The title and Begin screens */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 9vw;
+  background: linear-gradient(90deg, #0a0614e0 0%, #0a061480 32%, #0a061400 60%);
+  transition: opacity 0.9s;
+}
+.title-screen.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+.title-screen h1 {
+  margin: 0 0 32px;
+  font-size: 92px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  /* hard stops, so the letters are cut into facets */
+  background: linear-gradient(112deg, #a8fff4 0 14%, #5ff0e0 14.3% 27%, #8a7cf8 27.3% 41%, #b05ce0 41.3% 54%, #ff6fc0 54.3% 68%, #ff8f78 68.3% 82%, #ffc861 82.3%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  width: fit-content;
+}
+.title-screen .tagline {
+  max-width: 360px;
+  margin: -20px 0 32px;
+  font-size: 17px;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.title-screen .buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.title-screen .btn.primary {
+  font-size: 18px;
+  padding: 13px 34px;
+}
+.title-screen .small {
+  position: absolute;
+  bottom: 24px;
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+/* The pause menu */
+.pause-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a061499;
+  backdrop-filter: blur(3px);
+  animation: fade-in 0.2s ease-out;
+}
+.pause-screen .panel {
+  --cut: 30px;
+  box-sizing: border-box;
+  width: 460px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 28px 34px;
+  font-size: 14px;
+}
+.pause-screen h2 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 700;
+}
+.pause-screen .goal {
+  margin: 0 0 18px;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+.pause-screen h3 {
+  margin: 22px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.pause-screen .buttons {
+  display: flex;
+  gap: 10px;
+}
+.pause-screen .setting {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  margin: 6px 0;
+}
+.pause-screen input {
+  margin: 0;
+  accent-color: var(--teal);
+}
+.pause-screen input[type='checkbox'] {
+  justify-self: start;
+}
+.pause-screen .controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 14px;
+  margin: 0;
+}
+.pause-screen dd {
+  margin: 0;
+  opacity: 0.9;
+}
+
+/* Inside the genome lab */
+.curtain {
+  position: fixed;
+  inset: 0;
+  background: #0a0618;
+  pointer-events: none;
+}
+.lab {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-size: 13px;
+  text-shadow: 0 1px 2px #0008;
+  animation: fade-in 0.5s ease-out;
+}
+.lab button,
+.lab .rack,
+.lab .cell,
+.lab .bank,
+.lab .histogram span {
+  pointer-events: auto;
+}
+.lab header {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+}
+.lab header .gap {
+  flex: 1;
+}
+.lab .tab {
+  --cut: 10px;
+  --edge: #ffffff40;
+  padding: 10px 20px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lab .tab:hover {
+  --edge: #ffffffb0;
+}
+.lab .tab.selected {
+  --edge: linear-gradient(135deg, var(--teal), #7a5cf0);
+  --face: linear-gradient(128deg, #5ff0e055 0 40%, transparent 40.3%), #352068f2;
+}
+.lab .badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  font-size: 12px;
+  color: #160c34;
+  text-shadow: none;
+  background: var(--amber);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.lab .lesson {
+  --edge: linear-gradient(90deg, var(--amber), var(--coral));
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 520px;
+  max-width: 92vw;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 20px;
+  animation: rise 0.5s ease-out;
+}
+.lab .lesson p {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.lab .lesson .btn {
+  white-space: nowrap;
+}
+.lab .parents {
+  position: absolute;
+  left: 50%;
+  bottom: calc(56px + 16vh);
+  transform: translateX(-50%);
+  /* the pedestals stay the same distance apart as the window's height changes */
+  width: 92vh;
+  height: 0;
+}
+.lab .parent {
+  position: absolute;
+  bottom: 0;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.lab .parent.seed {
+  left: -110px;
+}
+.lab .parent.pollen {
+  right: -110px;
+}
+.lab .parent .name {
+  font-size: 18px;
+  font-weight: 700;
+}
+.lab .name small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.lab .parent .genes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lab .parent .gem {
+  width: 38px;
+  height: 38px;
+}
+.lab .parent .value {
+  font-size: 14px;
+}
+.lab .prompt {
+  font-size: 18px;
+  font-weight: 600;
+  animation: beckon 1.6s ease-in-out infinite;
+}
+.lab .prompt::after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 11px;
+  margin: 8px auto 0;
+  background: linear-gradient(90deg, var(--amber) 50%, var(--coral) 50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+@keyframes beckon {
+  50% {
+    transform: translateY(5px);
+  }
+}
+.lab .middle {
+  position: absolute;
+  left: 50%;
+  bottom: 172px;
+  transform: translateX(-50%);
+  --cut: 22px;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 440px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lab .traits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.lab .trait {
+  padding: 4px 9px;
+  border: 0;
+  font-size: 12px;
+  cursor: pointer;
+  background: #1a1040b0;
+  color: #f6ecffa0;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.lab .trait.varies {
+  color: var(--ink);
+  background: #4a2c90e0;
+}
+.lab .trait:hover {
+  background: #6a48c0;
+}
+.lab .trait.selected {
+  color: #160c34;
+  text-shadow: none;
+  font-weight: 700;
+  background: linear-gradient(115deg, #ffe2a0 0 45%, var(--amber) 45.5%);
+}
+.lab .crossing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.lab .squares {
+  display: flex;
+  gap: 14px;
+}
+.lab .square {
+  display: grid;
+  grid-template-columns: 30px 104px 104px;
+  grid-template-rows: 30px 88px 88px;
+  gap: 5px;
+}
+.lab .several .square {
+  grid-template-columns: 26px 44px 44px;
+  grid-template-rows: 26px 40px 40px;
+  gap: 4px;
+}
+.lab .handed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s;
+}
+.lab .handed .gem {
+  width: 28px;
+  height: 28px;
+}
+.lab .handed.lit {
+  transform: scale(1.35);
+}
+.lab .cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(128deg, #7a5cf066 0 38%, transparent 38.4%), linear-gradient(232deg, #ff6fc033 0 34%, transparent 34.4%), #1e1246d8;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  animation: pop 0.35s ease-out both;
+  animation-delay: calc(var(--n) * 90ms);
+}
+.lab .cell:hover {
+  background: #4a2c90;
+}
+.lab .cell .portrait {
+  width: 74px;
+  height: 74px;
+}
+.lab .single .cell .gem {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+}
+.lab .cell .meter {
+  position: absolute;
+  left: 8px;
+  bottom: 7px;
+  width: 62px;
+}
+.lab .tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  font-size: 14px;
+}
+.lab .odds {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.lab .histogram {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 320px;
+  height: 58px;
+  border-bottom: 2px solid #ffffff50;
+}
+.lab .histogram .column {
+  flex: 1;
+  background: linear-gradient(90deg, #a8fff4 50%, #3fcfd0 50%);
+  clip-path: polygon(50% 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
+}
+/* where each parent stands */
+.lab .histogram .mark {
+  position: absolute;
+  bottom: -13px;
+  width: 8px;
+  height: 12px;
+}
+.lab .histogram .mark.left {
+  margin-left: -8px;
+  background: var(--teal);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+.lab .histogram .mark.right {
+  background: var(--magenta);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.lab .footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lab .footer .btn {
+  font-size: 15px;
+}
+.lab .problem {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--coral);
+}
+.lab .racks {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.lab .rack {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px 12px;
+}
+.lab .rack.pollen {
+  --edge: linear-gradient(90deg, #7a5cf0, var(--magenta));
+  flex: 0 0 372px;
+}
+.lab .tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 108px;
+  margin-top: 4px;
+  padding: 5px 4px 2px;
+  overflow-y: auto;
+}
+.lab .tile,
+.bank .tile {
+  position: relative;
+  box-sizing: border-box;
+  width: 82px;
+  height: 100px;
+  padding: 4px 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  border: 0;
+  background: linear-gradient(128deg, #ffffff1c 0 40%, #ffffff0d 40.4%);
+}
+.lab button.tile,
+.bank button.tile {
+  cursor: pointer;
+}
+.lab button.tile:hover,
+.bank button.tile:hover {
+  background: linear-gradient(128deg, #ffffff38 0 40%, #ffffff24 40.4%);
+}
+.lab .tile.selected,
+.bank .tile.selected {
+  background: linear-gradient(128deg, #ffc86170 0 40%, #ff8f7848 40.4%);
+  box-shadow: inset 0 -3px var(--amber);
+}
+.lab .tile.unfit:not(.selected) {
+  opacity: 0.3;
+}
+.lab .tile .portrait {
+  width: 52px;
+  height: 52px;
+}
+.lab .tile .gem {
+  width: 20px;
+  height: 20px;
+}
+.lab .tile .meter {
+  width: 56px;
+  margin: 7px 0;
+}
+.tile .name {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.lab .bed {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 170px;
+}
+.lab .bed .pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 18px;
+}
+.lab .bed .pair .portrait {
+  filter: drop-shadow(0 1px 3px #000a);
+}
+.lab .bed .meter {
+  width: 130px;
+  height: 9px;
+  background: #1a1040d0;
+}
+.lab .harvest {
+  --cut: 26px;
+  position: absolute;
+  left: 50%;
+  top: 158px;
+  transform: translateX(-50%);
+  max-width: min(760px, 88vw);
+  box-sizing: border-box;
+  padding: 22px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  animation: rise 0.4s ease-out;
+}
+.lab .harvest h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.lab .harvest .tiles {
+  justify-content: center;
+  max-height: 330px;
+}
+.lab .harvest .tile {
+  animation: pop 0.35s ease-out both;
+  animation-delay: calc(0.2s + var(--n) * 80ms);
+}
+.bank {
+  --cut: 24px;
+  position: absolute;
+  z-index: 3;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: 640px;
+  max-width: 94vw;
+  max-height: calc(100vh - 90px);
+  padding: 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13px;
+}
+.bank.remote {
+  position: fixed;
+  top: 16px;
+  left: auto;
+  right: 16px;
+  transform: none;
+  max-height: calc(100vh - 32px);
+  animation: fade-in 0.2s ease-out;
+}
+.bank .head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.bank h2 {
+  margin: 0;
+  font-size: 26px;
+}
+.bank .head .count {
+  flex: 1;
+  opacity: 0.75;
+}
+.bank .shelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 90px;
+  max-height: 196px;
+  overflow-y: auto;
+}
+.bank .tile {
+  height: 78px;
+}
+.bank .inspected {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+.bank .about {
+  flex: 0 0 170px;
+  text-align: center;
+}
+.bank .about h3 {
+  margin: 6px 0 0;
+  font-size: 17px;
+  letter-spacing: 0;
+  color: inherit;
+}
+.portrait.big {
+  width: 170px;
+  height: 170px;
+}
+.bank .gene-rows {
+  flex: 1;
+}
+.bank .gene-row {
+  display: grid;
+  grid-template-columns: 62px 76px 1fr 70px;
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+}
+.bank .gene-row .value {
+  text-align: right;
+}

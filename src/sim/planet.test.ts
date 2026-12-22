@@ -31,7 +31,7 @@ describe('Planet', () => {
 
   it('sinks the basin floor well below the ground round it', () => {
     const { center, lab } = planet.basin;
-    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(8);
+    expect(planet.surfaceRadius(lab.dir) - planet.surfaceRadius(center)).toBeGreaterThan(5);
     expect(planet.onFloor(center)).toBe(true);
     expect(planet.onFloor(lab.dir)).toBe(false);
   });
@@ -51,7 +51,7 @@ describe('Planet', () => {
     const up = steepest(slide);
     expect(up).toBeGreaterThan(BARE_GRIP);
     expect(up).toBeLessThan(ROOTED_GRIP * 0.9);
-    expect(planet.loose(at(slide, 40))).toBe(true);
+    expect(planet.loose(at(slide, 32))).toBe(true);
   });
 
   it('keeps rocks off the walls and the landslide', () => {

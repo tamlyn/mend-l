@@ -1,10 +1,13 @@
+import type { Traits } from '../sim/genome';
 import { el } from './dom';
+import { portrait } from './portrait';
 
 export interface HotbarEntry {
   id: number;
   name: string;
   count: number;
-  color: string;
+  /** what the plant looks like, for its picture */
+  traits: Traits;
 }
 
 export interface Marker {
@@ -26,6 +29,8 @@ export interface CardButton {
 
 export interface ScanInfo {
   name: string;
+  /** the plant, for its picture; the ground has none */
+  plant?: Traits;
   status: string;
   traits: [label: string, value: number, text: string][];
 }
@@ -39,25 +44,26 @@ export class Hud {
   onSkipTutorial: () => void = () => {};
 
   private readonly play = el('div', 'play');
-  private readonly tutorial = el('div', 'tutorial');
+  private readonly tutorial = el('div', 'tutorial facet');
   private tutorialText = '';
   private readonly hotbar = el('div', 'hotbar');
   private readonly energy = el('div', 'energy');
   private readonly energyFill = el('div', 'fill');
-  private readonly scan = el('div', 'scan');
+  private readonly scan = el('div', 'scan facet');
   private readonly hint = el('div', 'hint');
   private readonly toasts = el('div', 'toasts');
   private readonly markers = el('div', 'markers');
-  private readonly pollen = el('div', 'pollen');
-  private readonly goal = el('div', 'goal');
-  private readonly card = el('div', 'card');
+  private readonly pollen = el('div', 'pollen facet');
+  private readonly goal = el('div', 'goal facet');
+  private readonly card = el('div', 'card facet');
   private readonly bottom = el('div', 'bottom');
   private hotbarKey = '';
   private scanKey = '';
   private pollenKey = '';
 
   constructor(root: HTMLElement) {
-    this.energy.append(el('span', 'label', 'Energy'), el('div', 'track'));
+    this.energy.title = 'Energy';
+    this.energy.append(el('div', 'track'));
     this.energy.lastElementChild?.append(this.energyFill);
     const bottom = this.bottom;
     bottom.append(this.hint, this.pollen, this.hotbar, this.energy);
@@ -95,15 +101,16 @@ export class Hud {
   }
 
   setHotbar(entries: HotbarEntry[], selected: number | null): void {
-    const key = JSON.stringify([entries, selected]);
+    const key = JSON.stringify([entries.map((e) => [e.id, e.count]), selected]);
     if (key === this.hotbarKey) return;
     this.hotbarKey = key;
     this.hotbar.replaceChildren(
       ...entries.map((e, i) => {
-        const slot = el('button', e.id === selected ? 'slot selected' : 'slot');
-        const swatch = el('span', 'swatch');
-        swatch.style.background = e.color;
-        slot.append(el('span', 'key', String(i + 1)), swatch, el('span', 'name', e.name), el('span', 'count', `×${e.count}`));
+        const slot = el('button', e.id === selected ? 'slot facet selected' : 'slot facet');
+        slot.title = e.name;
+        slot.append(portrait(e.traits), el('span', 'count', String(e.count)));
+        if (i < 9) slot.append(el('span', 'key', String(i + 1)));
+        if (e.id === selected) slot.append(el('span', 'name', e.name));
         slot.addEventListener('click', () => this.onSelect(e.id));
         return slot;
       }),
@@ -122,9 +129,13 @@ export class Hud {
     this.scanKey = key;
     this.scan.hidden = info === null;
     if (!info) return;
+    const heading = el('div', 'heading');
+    heading.append(el('div', 'title', info.name), el('div', 'status', info.status));
+    const top = el('div', 'top');
+    if (info.plant) top.append(portrait(info.plant));
+    top.append(heading);
     this.scan.replaceChildren(
-      el('div', 'title', info.name),
-      el('div', 'status', info.status),
+      top,
       ...info.traits.map(([label, value, text]) => traitRow(label, value, text)),
     );
   }
@@ -193,7 +204,7 @@ export class Hud {
   showCard(label: string, title: string, lines: string[], buttons: CardButton[]): void {
     const row = el('div', 'buttons');
     for (const b of buttons) {
-      const button = el('button', b.primary ? 'primary' : '', b.text);
+      const button = el('button', b.primary ? 'btn primary' : 'btn', b.text);
       button.addEventListener('click', () => {
         this.card.hidden = true;
         b.action?.();
@@ -209,7 +220,7 @@ export class Hud {
   }
 
   toast(text: string): void {
-    const t = el('div', 'toast', text);
+    const t = el('div', 'toast facet', text);
     this.toasts.append(t);
     setTimeout(() => t.classList.add('gone'), 2200);
     setTimeout(() => t.remove(), 3000);

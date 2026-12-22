@@ -8,7 +8,7 @@ import type { Robot } from './robot';
 /** how long the opening shot of Mend-L rolling down the corridor lasts, in seconds, before the cut into its head */
 const OPENING = 4;
 /** where the robot rolls from and to in the opening, along the corridor, in metres; it ends where the first-person view starts */
-const ROLL_FROM = 6;
+const ROLL_FROM = 8;
 const ROLL_TO = 4.95;
 const FADE_IN = 1.2;
 // When things happen aboard, in seconds from the cut into first person.
@@ -26,8 +26,8 @@ const BREACH = 16;
 /** how long after the breach the robot loses its grip */
 const LET_GO = 0.35;
 const ACTS_END = 18.4;
-/** when the shot cuts to the outside of the ship, in seconds from the start of the intro */
-export const SHIP_END = OPENING + ACTS_END;
+/** how long the two acts aboard last, in seconds */
+export const ABOARD = OPENING + ACTS_END;
 /** how long a mended thing's hologram blinks before it goes */
 const BLINK = 0.4;
 const EYE_HEIGHT = 1.5;
@@ -82,7 +82,7 @@ export class ShipActs {
     this.robotHome = robot.object.parent;
   }
 
-  /** @param time seconds from the start of the intro */
+  /** @param time seconds since the shot cut to the inside of the ship */
   update(time: number): void {
     const t = (this.t = time - OPENING);
     const { visor, sounds } = this;

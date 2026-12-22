@@ -53,7 +53,7 @@ async function boot(): Promise<void> {
   controls.target.set(0, 2, 0);
   controls.update();
 
-  const post = new Post(renderer, scene, camera);
+  const post = new Post(renderer, scene, camera, 1e6);
   // there's no planet here, so the look is set by hand: `wild`, from 0 to 1
   forceWild.value = 1;
   forcedWildness.value = Number(params.get('wild') ?? 0.4);

@@ -27,7 +27,7 @@ export function showTitle(canContinue: boolean): Promise<TitleChoice> {
       setTimeout(() => screen.remove(), 1000);
       resolve(choice);
     };
-    const primary = el('button', 'primary', canContinue ? 'Continue' : 'New game');
+    const primary = el('button', 'btn primary', canContinue ? 'Continue' : 'New game');
     primary.addEventListener('click', () => choose(canContinue ? 'continue' : 'new'));
     buttons.append(primary);
     if (canContinue) {
@@ -46,7 +46,7 @@ export function showTitle(canContinue: boolean): Promise<TitleChoice> {
  */
 export function waitToBegin(): Promise<void> {
   const screen = el('div', 'title-screen');
-  const button = el('button', 'primary', 'Begin');
+  const button = el('button', 'btn primary', 'Begin');
   const buttons = el('div', 'buttons');
   buttons.append(button);
   screen.append(el('h1', '', 'Mend-L'), buttons, el('p', 'small', 'Click or press any key'));

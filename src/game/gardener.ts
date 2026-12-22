@@ -10,7 +10,7 @@ import type { Seed, SeedLibrary } from '../sim/library';
 import type { Planet } from '../sim/planet';
 import type { Taxonomy } from '../sim/species';
 import type { Hud, ScanInfo } from '../ui/hud';
-import { SHOWN_TRAITS, leafColor, petalColor } from '../ui/traits';
+import { SHOWN_TRAITS, petalColor } from '../ui/traits';
 import type { Robot } from './robot';
 
 /** how far from the robot it can plant, harvest or beam, in metres */
@@ -198,7 +198,7 @@ export class Gardener {
     this.cursor.show(this.planet.surfacePoint(dir, _g), dir, radius + 0.6, SCAN, reachable ? 0.9 : 0.35);
     if (!reachable) return 'Too far away';
     if (input.pressed('Mouse0')) this.onOpenLab();
-    return 'Click to open the lab';
+    return 'Click to go inside';
   }
 
   private aimAtPlant(p: Plant, input: Input, dt: number): string | null {
@@ -361,7 +361,7 @@ export class Gardener {
     }
     if (this.selected === null || this.library.count(this.selected) === 0) this.selected = stocked[0]?.id ?? null;
     this.hud.setHotbar(
-      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), color: leafColor(s.genome.traits) })),
+      stocked.map((s) => ({ id: s.id, name: s.name, count: this.library.count(s.id), traits: s.genome.traits })),
       this.selected,
     );
   }
@@ -389,6 +389,7 @@ export class Gardener {
           : null;
     return {
       name: this.nameOf(p.species),
+      plant: g,
       status: place ? `${phase} · ${place}` : phase,
       traits: this.labFound ? SHOWN_TRAITS.map((c) => [c.label, g[c.trait], c.text(g[c.trait])]) : [],
     };

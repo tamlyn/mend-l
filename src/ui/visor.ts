@@ -49,6 +49,11 @@ export class Visor {
     this.setStatic(0);
   }
 
+  /** shows or hides all of it */
+  set visible(on: boolean) {
+    this.root.hidden = !on;
+  }
+
   /** whether the HUD's frame and text show, as they do in first person */
   set hudOn(on: boolean) {
     this.hud.hidden = !on;

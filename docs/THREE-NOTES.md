@@ -171,3 +171,13 @@
   screen. `PassNode` keeps `scene` and `camera` as plain properties, but a separate pipeline is simpler.
 - Disposing an `InstancedBufferGeometry` built from a cached template destroys the GPU buffers of the template's
   shared vertex attributes too (see `PlantBatch.grow`), so never dispose plant batches when tearing a scene down.
+- `mergeGeometries` needs every geometry to be indexed or none, with the same attributes. `Facets`
+  (`render/facets.ts`) avoids that by gathering loose triangles, each with a colour of its own, into one geometry.
+- An `InstancedMesh`'s instance colour multiplies a material's `colorNode`, so a node there can shade the facets.
+- `normalWorld` is flipped on `BackSide` materials, so it points inwards on a sphere seen from inside (`sky.ts`'s halo).
+- An object that's first made visible mid-scene stalls a frame while its shaders compile. `Blast` stays visible at a
+  tiny scale until it goes off, so they're ready.
+- A `SpotLight` with `castShadow` costs one shadow pass, against six for a `PointLight`'s cube map, so the corridor
+  lights with spots and only shadows the few near the action. Add `spot.target` to the scene so its direction updates.
+- Node materials honour `scene.fog` and take `fog: false` like the classic ones; the ship's stars and planet set it so
+  the corridor's fog doesn't swallow the view out of the window.

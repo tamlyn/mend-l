@@ -11,7 +11,7 @@ const dirs = fibonacciSphere(4000);
 describe('Climate', () => {
   it('keeps the basin and the lab mild, so the starter can grow there', () => {
     const starter = CATALOGUE[0]!.genome.traits;
-    for (const dir of [planet.basin.center, planet.basin.spawn, planet.basin.lab.dir, ...planet.basin.beds.map((b) => b.dir)]) {
+    for (const dir of [planet.basin.center, planet.basin.spawn, planet.basin.lab.dir]) {
       expect(shortfall(starter, climate.at(dir))).toBe(0);
     }
   });

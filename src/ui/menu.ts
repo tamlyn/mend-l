@@ -10,7 +10,7 @@ const CONTROLS: [keys: string, action: string][] = [
   ['Right mouse', 'Hold to beam energy into a plant'],
   ['1–9', 'Pick seeds'],
   ['F', "Keep a plant's genome in the lab's bank"],
-  ['G', 'Genome lab'],
+  ['G', 'Genome bank, or into the lab beside it'],
   ['Q/E', 'Turn the view, or middle-drag'],
   ['Scroll', 'Zoom in and out'],
   ['Tab', 'Planet view'],
@@ -35,7 +35,7 @@ export class PauseMenu {
     onResume: () => void,
     onNewGame: () => void,
   ) {
-    const resume = el('button', 'primary', 'Resume');
+    const resume = el('button', 'btn primary', 'Resume');
     resume.addEventListener('click', onResume);
     this.fresh = newGameButton(onNewGame);
     const buttons = el('div', 'buttons');
@@ -63,7 +63,7 @@ export class PauseMenu {
       controls.append(dt, el('dd', '', action));
     }
 
-    const panel = el('div', 'panel');
+    const panel = el('div', 'panel facet');
     panel.append(
       el('h2', '', 'Paused'),
       this.goal,

@@ -4,6 +4,8 @@ import { compatible, cross, decodeGenome, encodeGenome, type Genome } from './ge
 import type { Seed, SeedLibrary } from './library';
 import type { Taxonomy } from './species';
 
+/** how many seeds the lab can grow at once */
+export const BEDS = 3;
 /** seconds the lab's grow ray takes to bring a seed to a ripe head of hybrid seeds */
 export const CHAMBER_TIME = 15;
 /** how far through that time the plant is mature, and has finished flowering */
@@ -53,7 +55,7 @@ export class Lab {
     private readonly taxonomy: Taxonomy,
     private readonly library: SeedLibrary,
     private readonly rng: Rng,
-    beds: number,
+    beds = BEDS,
   ) {
     this.beds = Array.from({ length: beds }, () => null);
   }

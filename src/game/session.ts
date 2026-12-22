@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import type { Sound } from '../audio/sound';
 import type { Input } from '../core/input';
 import { CONDITION_COLORS } from '../render/planetMesh';
@@ -10,10 +11,11 @@ import { encodeGenome } from '../sim/genome';
 import type { Pod } from '../sim/pods';
 import { ROOTED_GRIP } from '../sim/traction';
 import type { Hud } from '../ui/hud';
-import { LabPanel } from '../ui/lab';
+import { GenomeBank } from '../ui/bank';
 import { PauseMenu } from '../ui/menu';
 import type { CameraRig } from './cameraRig';
 import type { Gardener } from './gardener';
+import { LabVisit } from './labVisit';
 import type { Robot } from './robot';
 import { clearSave, writeSave, type GameSave } from './save';
 import type { Tutorial } from './tutorial';
@@ -33,6 +35,7 @@ const LAP_ORBIT = 0.1;
 const NEW_GAME = 'space-garden:new-game';
 
 export interface SessionParts {
+  renderer: WebGPURenderer;
   seed: number;
   eco: Ecosystem;
   robot: Robot;
@@ -61,16 +64,19 @@ export class Session {
   /** seconds of game time played, over every session on this save */
   played: number;
   /**
-   * The screen over the world. The pause menu stops the world; the lab's
-   * screen only takes the controls, so the beds grow while it's open.
+   * What has the player's attention instead of the garden. The pause menu
+   * stops the world; the lab and the genome bank only take the controls, so
+   * the beds grow meanwhile.
    */
-  private modal: 'menu' | 'lab' | null = null;
+  private modal: 'menu' | 'lab' | 'bank' | null = null;
   private won: boolean;
   private started = false;
   private saving: boolean;
   private sinceSave = 0;
   private readonly menu: PauseMenu;
-  private readonly lab: LabPanel;
+  private readonly lab: LabVisit;
+  /** the genome bank, as it's read from out in the garden */
+  private readonly bank: GenomeBank;
   /** a slow victory lap round the planet while the celebration is up */
   private lapping = false;
   private lastPod: number;
@@ -84,7 +90,7 @@ export class Session {
   /** whether the player has opened the planet view themselves */
   private surveyed = false;
   private menuOpened = false;
-  private labOpened = false;
+  private bankOpened = false;
   private readonly lastPosition = new Vector3();
 
   constructor(private readonly parts: SessionParts) {
@@ -93,7 +99,11 @@ export class Session {
     this.saving = parts.saving;
     this.lastPod = parts.eco.pods.pods.at(-1)?.id ?? -1;
     this.menu = new PauseMenu(parts.sound, () => this.setModal(null), () => this.newGame());
-    this.lab = new LabPanel(parts.eco, parts.gardener, () => this.setModal(null), parts.saving);
+    this.lab = new LabVisit(parts.renderer, parts.eco, parts.robot, parts.gardener, () => this.setModal(null), parts.tutorial !== null, parts.saving);
+    this.bank = new GenomeBank(parts.eco, () => this.setModal(null));
+    this.bank.element.classList.add('remote');
+    this.bank.element.hidden = true;
+    document.body.append(this.bank.element);
     parts.gardener.onOpenLab = () => this.setModal('lab');
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.save());
     addEventListener('pagehide', () => this.save());
@@ -143,12 +153,27 @@ export class Session {
       return 0;
     }
     if (input.pressed('Escape')) this.setModal(this.modal ? null : 'menu');
-    else if (input.pressed('KeyG') && this.modal !== 'menu' && this.parts.eco.chapter > 1) this.setModal(this.modal ? null : 'lab');
+    else if (input.pressed('KeyG') && this.modal !== 'menu' && this.parts.eco.chapter > 1) this.setModal(this.modal ? null : this.parts.gardener.atLab ? 'lab' : 'bank');
     const turn = this.paused ? 0 : this.play(dt);
-    if (this.modal === 'lab') this.lab.update();
     const key = this.parts.eco.chapter > 1 ? CONDITIONS.map((c) => ({ label: CONDITION_NAMES[c], color: CONDITION_COLORS[c] })) : [];
     hud.setGoal(rig.levelName === 'planet' && !hud.showingCard ? this.goal() : null, key);
     return turn;
+  }
+
+  /** whether the player is inside the lab, which is drawn instead of the planet */
+  get inLab(): boolean {
+    return this.lab.inside;
+  }
+
+  /** the part of the frame that comes once the robot has been placed on the planet, since the lab moves it indoors */
+  afterRobot(dt: number): void {
+    if (!this.started) return;
+    this.lab.update(dt);
+    this.parts.hud.playing = !this.lab.inside;
+  }
+
+  renderLab(): void {
+    this.lab.render();
   }
 
   /** zoom steps the camera should take this frame */
@@ -268,24 +293,28 @@ export class Session {
       flowering: eco.garden.plants.some((p) => p.phase === 'flowering'),
       carrying: gardener.pollen.length > 0,
       menuOpened: this.menuOpened,
-      labOpened: this.labOpened,
+      bankOpened: this.bankOpened,
     });
   }
 
-  private setModal(modal: 'menu' | 'lab' | null): void {
+  private setModal(modal: 'menu' | 'lab' | 'bank' | null): void {
     if (modal === this.modal) return;
     if (this.modal === 'menu') this.menu.close();
-    if (this.modal === 'lab') this.lab.close();
+    if (this.modal === 'lab') this.lab.leave();
+    if (this.modal === 'bank') this.bank.element.hidden = true;
     this.modal = modal;
     this.parts.sound.pause(modal === 'menu');
-    this.parts.hud.docked = modal === 'lab';
+    this.parts.hud.docked = modal === 'bank';
     if (modal === 'menu') {
       this.menuOpened = true;
       this.menu.open(this.goal());
       this.save();
     } else if (modal === 'lab') {
-      this.labOpened = true;
-      this.lab.open(this.parts.gardener.atLab);
+      this.lab.enter();
+    } else if (modal === 'bank') {
+      this.bankOpened = true;
+      this.bank.render();
+      this.bank.element.hidden = false;
     }
   }
 
@@ -300,9 +329,7 @@ export class Session {
       'Found',
       'The genome lab',
       [
-        "The ship's genome lab came down in one piece. Its scanner is yours now, to read plants and the ground, and its beds can grow a seed in seconds and dust it with pollen you bring back.",
-        'Beyond the crater, some places are too dry, hot, cold or high for your plants. Plants that can\'t cope there wither and die. The lab can breed ones that can.',
-        'Beyond the crater, the whole planet is waiting.',
+        "The ship's genome lab came down in one piece, and its scanner is yours. Bring it pollen, and it can breed plants for places yours can't live.",
       ],
       [{ text: 'Carry on', primary: true }],
     );
